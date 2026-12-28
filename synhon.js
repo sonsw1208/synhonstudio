@@ -16,7 +16,7 @@ $("outBtn").innerHTML = ic("download") + "<span>Xuất</span>";
 document.querySelector("#saveBox .x").innerHTML = ic("x");
 // ---- Thanh xem ảnh ----
 let dark = false;
-const TOOLS = [["undo-2", "Lùi (Ctrl Z)", () => backStep(-1)], ["redo-2", "Làm lại", () => backStep(1)], 0, ["columns-2", "Hai bên", () => pairView()], ["square-split-horizontal", "Kéo so sánh", () => compare.onclick()], 0, ["zoom-out", "Nhỏ lại", () => zoomBy(-0.25)], ["maximize", "Vừa khung", () => zoomBy(0)], ["zoom-in", "To ra", () => zoomBy(0.25)], ["1:1", "Cỡ thật", () => nativeView()], 0, ["crop", "Cắt ảnh", () => cropStart()], ["contrast", "Đổi nền sáng tối", () => document.body.classList.toggle("dim", (dark = !dark))], ["layers", "Các lớp", () => ($("layerPanel").hidden = !$("layerPanel").hidden)]];
+const TOOLS = [["undo-2", "Lùi (Ctrl Z)", () => backStep(-1)], ["redo-2", "Làm lại", () => backStep(1)], 0, ["columns-2", "Hai bên", () => pairView()], ["square-split-horizontal", "Kéo so sánh", () => compare.onclick()], ["images", "Xuất ảnh ghép Trước Sau", () => pairExport()], 0, ["zoom-out", "Nhỏ lại", () => zoomBy(-0.25)], ["maximize", "Vừa khung", () => zoomBy(0)], ["zoom-in", "To ra", () => zoomBy(0.25)], ["1:1", "Cỡ thật", () => nativeView()], 0, ["crop", "Cắt ảnh", () => cropStart()], ["contrast", "Đổi nền sáng tối", () => document.body.classList.toggle("dim", (dark = !dark))], ["layers", "Các lớp", () => ($("layerPanel").hidden = !$("layerPanel").hidden)]];
 for (const t of TOOLS) { if (!t) { bar.append(document.createElement("hr")); continue; } const b = btn("", t[2]); b.innerHTML = ICONS[t[0]] ? ic(t[0]) : "<b>" + t[0] + "</b>"; b.title = t[1]; b.setAttribute("aria-label", t[1]); bar.append(b); }
 // ---- Dock ----
 for (const [id, name, icon, list] of GROUPS) { const b = btn("", () => pickGroup(id)); b.innerHTML = ic(icon) + "<span>" + name + "</span>"; b.dataset.g = id; dock.append(b); }
@@ -53,7 +53,7 @@ const FEATS = [
   ["nguoi", "Giữ người", "users-round", /^Khóa người/, () => (pickd[mode]?.khoa ? "Đang khóa" : "Tự do")],
   ["sang", "Ánh sáng, da", "lamp", /^(Ánh sáng và tone|Tone da mọi)/, () => LIGHTS[pickd[mode]?.sang]?.[0] || ""],
   ["vung", "Vùng và viền", "scissors", /^(Vùng tự khoanh|Tách viền)/, () => (mode === 5 ? { da: "Cả da", mat: "Da mặt" }[pickd[5].vungda] || "Tắt" : fineEdge ? "Kỹ" : "Nhanh")],
-  ["mau", "Ảnh tham chiếu", "images", /^(Tham chiếu|Ảnh gu và|AI đọc váy)/, () => { const n = refs.length + styleRefs.length + syncRefs.length; return n ? n + " ảnh" : "Chưa có"; }],
+  ["mau", "Ảnh tham chiếu", "images", /^(Tham chiếu|Cân màu theo|Ảnh gu và|AI đọc váy)/, () => { const n = refs.length + styleRefs.length + syncRefs.length; return n ? n + " ảnh" : "Chưa có"; }],
   ["goi", "Gợi ý, kịch bản", "lightbulb", /^(Kịch bản|Chọn gợi ý|Nhờ AI gộp|Lưu yêu cầu|Thêm các nút|Studio Pro gửi|Xóa preset)/, () => { const t = scenarioText(); return t === "Chưa chọn" ? "" : cut(t); }],
   ["doc", "AI đọc ảnh", "scan-search", /^(AI đọc ảnh|Đọc thử)/, () => READS[readMode] || ""],
   ["co", "Cỡ và độ nét", "expand", /^(Độ phân giải|Làm nét bằng|Mức áp dụng|Cỡ xuất|Upscale trên)/, () => (mode === 10 ? (+wed.size ? +wed.size / 1024 + "K" : "Cỡ gốc") : pickText("resolution"))],
@@ -107,7 +107,7 @@ function tidy() {
   tools.append(grid, ...secs, foot); if (!S[sec]) sec = ""; openSec(sec);
 }
 const updOld = window.updateRun;
-window.updateRun = function () { updOld(); const w = $("whole"); if (w) { const n = targets().length; w.textContent = manyText(n); w.title = manyTip(n); w.hidden = photos.length < 2; } };
+window.updateRun = function () { updOld(); const w = $("whole") || (mode === 10 && tools.querySelector(".runbar > .many")); if (w) { const n = mode === 10 && !selection.size ? photos.filter((p) => p.layers.length === 1).length : targets().length; w.textContent = manyText(n); w.title = manyTip(n); w.hidden = photos.length < 2 || !n; } };
 const panelNow4 = window.panel;
 window.panel = function () {
   if (group === "may") return mayPanel();
@@ -115,7 +115,7 @@ window.panel = function () {
   const g = GROUPS.find((x) => x[3].some(([m]) => m === mode)); if (g) { group = g[0]; lastMode[group] = mode; }
   panelNow4();
   if ($("gradeBox")) $("gradeBox").hidden = mode !== 0 || !current();
-  if (mode === 10) [...tools.querySelectorAll(".cards button")].forEach((b, i) => { const k = Object.keys(ART)[i]; b.title = b.children[1].textContent; b.classList.add(ART[k] || "art-mine"); b.children[1].remove(); });
+  if (mode === 10) dressCards(ART);
   const shelf = tools.querySelector(".lookShelf > button"); if (shelf) shelf.textContent = "Ảnh mẫu ›";
   tidy(); paintDock();
 };
@@ -124,7 +124,7 @@ const showNow = window.show;
 window.show = async function (i) {
   const r = await showNow(i); document.body.classList.toggle("has", !!current());
   frame.classList.remove("lock"); void frame.offsetWidth; frame.classList.add("lock");
-  if (!photos.length) meta.textContent = ""; else meta.textContent = meta.textContent.split("•")[0].trim();
+  if (!photos.length) { meta.textContent = ""; drawRecent(); } else meta.textContent = meta.textContent.split("•")[0].trim();
   if (group === "may") { pts = []; dots(); mayPanel(); }
   return r;
 };
@@ -145,5 +145,5 @@ for (const d of [modal, config, saveBox]) d.addEventListener("click", (e) => { i
 // ---- Khởi động ----
 fetch("settings").then((r) => r.json()).then((o) => { for (const [k, v] of Object.entries(o.prefs || {})) PREF[k]?.[1](v); }).catch(() => {}).finally(() => { $("autoTick").querySelector("input").checked = autoModel; $("qm").hidden = autoModel; quickModels(); if (!photos.length) { mode = 10; group = "cuoi"; } panel(); });
 loadConcepts().then(() => (mode === 4 || mode === 8) && panel());
-fetch("autosave").then((r) => r.json()).then((a) => { if (a.length && !photos.length) { const b = btn("Mở lại lần trước", () => library()); b.className = "big"; $("empty").querySelector(".row").append(b); } }).catch(() => {});
+drawRecent(); loadCaps();
 nightCheck(); mode = 10; panel();

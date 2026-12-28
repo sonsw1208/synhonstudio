@@ -28,6 +28,11 @@ function undoMask() {
   ctx(mask).drawImage(c, 0, 0);
   marked = maskHistory.length > 0;
 }
+function invertMask() {
+  if (!check()) return;
+  if (!marked) return msg("Tô vùng trước rồi mới đảo");
+  setMask(scalePic(mask), true);
+}
 function draw(e) {
   let g = ctx(mask),
     [x, y] = point(e),
@@ -220,7 +225,7 @@ function stats(c) {
     return [x, Math.sqrt(Math.max(1, y / 9216 - x * x))];
   });
 }
-function matchColor(f) {
+function matchColor(f, all = true) {
   if (!f) return;
   operate(
     "Theo màu mẫu",
@@ -239,46 +244,70 @@ function matchColor(f) {
       g.putImageData(im, 0, 0);
       return c;
     },
-    true,
+    all,
   );
 }
 function smoothBg() {
   let vals = ["wall", "floorAmt", "soft"].map((id) => +$(id).value / 100);
-  operate(
-    "Phông trơn",
-    (c) => {
-      let w = c.width,
-        h = c.height,
-        g = ctx(c),
-        im = g.getImageData(0, 0, w, h),
-        d = im.data,
-        blur = make(w, h),
-        q = ctx(blur);
-      q.filter = "blur(" + Math.max(1, vals[2] * w * 0.025) + "px)";
-      q.drawImage(c, 0, 0);
-      let a = q.getImageData(0, 0, w, h).data;
-      for (let y = 0; y < h; y++) {
-        let k = y * w * 4,
-          m = k + (w - 1) * 4,
-          t = Math.min(1, Math.max(0, (y / h - 0.55) * 5)),
-          amount = (1 - t) * vals[0] + t * vals[1];
-        for (let x = 0; x < w; x++) {
-          let i = k + 4 * x,
-            j = x < w / 2 ? k : m,
-            dist =
-              Math.abs(d[i] - d[j]) +
-              Math.abs(d[i + 1] - d[j + 1]) +
-              Math.abs(d[i + 2] - d[j + 2]),
-            v = amount * Math.max(0, 1 - dist / 150);
-          for (let n = 0; n < 3; n++)
-            d[i + n] += v * (a[i + n] * 0.7 + d[j + n] * 0.3 - d[i + n]);
-        }
-      }
-      g.putImageData(im, 0, 0);
-      return c;
-    },
-    true,
-  );
+  operate("Phông trơn", (c) => smoothCanvas(c, vals), true);
+}
+// vals: phông, sàn, mịn chuyển sắc, từ 0 đến 1
+function smoothCanvas(c, vals) {
+  let w = c.width,
+    h = c.height,
+    g = ctx(c),
+    im = g.getImageData(0, 0, w, h),
+    d = im.data,
+    blur = make(w, h),
+    q = ctx(blur);
+  q.filter = "blur(" + Math.max(1, vals[2] * w * 0.025) + "px)";
+  q.drawImage(c, 0, 0);
+  let a = q.getImageData(0, 0, w, h).data;
+  for (let y = 0; y < h; y++) {
+    let k = y * w * 4,
+      m = k + (w - 1) * 4,
+      t = Math.min(1, Math.max(0, (y / h - 0.55) * 5)),
+      amount = (1 - t) * vals[0] + t * vals[1];
+    for (let x = 0; x < w; x++) {
+      let i = k + 4 * x,
+        j = x < w / 2 ? k : m,
+        dist =
+          Math.abs(d[i] - d[j]) +
+          Math.abs(d[i + 1] - d[j + 1]) +
+          Math.abs(d[i + 2] - d[j + 2]),
+        v = amount * Math.max(0, 1 - dist / 150);
+      for (let n = 0; n < 3; n++)
+        d[i + n] += v * (a[i + n] * 0.7 + d[j + n] * 0.3 - d[i + n]);
+    }
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+// Làm sạch phông của ảnh AI: giữ nguyên người, và chỉ chạm vùng đã tô nếu có
+async function cleanBackdrop(c, zone) {
+  let w = c.width,
+    h = c.height,
+    who = await segment(c, "person"),
+    keepers = blurMask(who, Math.max(w, h) * 0.003),
+    old = make(w, h),
+    fresh = make(w, h),
+    g = ctx(fresh);
+  ctx(old).drawImage(c, 0, 0);
+  g.drawImage(c, 0, 0);
+  smoothCanvas(fresh, [0.85, 0.75, 0.6]);
+  // Vẽ hai lần để mép người không bị lẫn phông đã làm mịn
+  g.globalCompositeOperation = "destination-out";
+  g.drawImage(keepers, 0, 0, w, h);
+  g.drawImage(keepers, 0, 0, w, h);
+  if (zone) {
+    g.globalCompositeOperation = "destination-in";
+    g.drawImage(zone, 0, 0, w, h);
+  }
+  ctx(c).clearRect(0, 0, w, h);
+  ctx(c).drawImage(old, 0, 0);
+  ctx(c).drawImage(fresh, 0, 0);
+  old.width = fresh.width = 1;
+  return c;
 }
 function atmosphere(kind) {
   operate(

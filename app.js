@@ -121,6 +121,7 @@ async function show(i) {
   renderList();
   panel();
   if (!p) {
+    level = 0;
     meta.textContent = "Ảnh gốc luôn được giữ lại";
     return;
   }
@@ -140,21 +141,91 @@ async function show(i) {
   size();
 }
 const base = canvas();
+// Thu phóng: level là mức thật (1 = 100%, một điểm ảnh ra một điểm màn hình), 0 là vừa khung. look là điểm đang ở giữa khung
+const LEVELS = [0.125, 0.25, 0.33, 0.5, 0.66, 0.75, 1, 1.5, 2, 3, 4, 8, 16];
+let level = 0,
+  look = [0.5, 0.5];
+const fitScale = () =>
+    Math.max(
+      0.001,
+      Math.min(
+        (area.offsetWidth - 40) / out.width,
+        (area.offsetHeight - 40) / out.height,
+      ),
+    ),
+  fitReal = () => (out.width * fitScale() * devicePixelRatio) / actualWidth;
 function size() {
-  let s =
-    Math.min(
-      (area.clientWidth - 40) / out.width,
-      (area.clientHeight - 40) / out.height,
-    ) * zoom;
+  if (level) zoom = level / fitReal();
+  let s = fitScale() * zoom;
   frame.style.width = out.width * s + "px";
   frame.style.height = out.height * s + "px";
-  fit.textContent = zoom === 1 ? "Vừa khung" : Math.round(zoom * 100) + "%";
+  fit.textContent =
+    zoom === 1 ? "Vừa khung" : Math.round(fitReal() * zoom * 100) + "%";
+  if (level) {
+    let a = area.getBoundingClientRect(),
+      f = frame.getBoundingClientRect();
+    area.scrollLeft += f.left + look[0] * f.width - a.left - a.width / 2;
+    area.scrollTop += f.top + look[1] * f.height - a.top - a.height / 2;
+  }
 }
-function zoomBy(d) {
-  zoom = d ? Math.min(6, Math.max(0.25, zoom + d)) : 1;
+// Vị trí trên ảnh (0 đến 1) ứng với một điểm màn hình, mặc định là giữa khung
+function spot(x, y) {
+  let a = area.getBoundingClientRect(),
+    f = frame.getBoundingClientRect(),
+    k = (n) => Math.min(1, Math.max(0, n));
+  return [
+    k(((x ?? a.left + a.width / 2) - f.left) / f.width),
+    k(((y ?? a.top + a.height / 2) - f.top) / f.height),
+  ];
+}
+// Phóng tới mức r, giữ nguyên điểm ảnh nằm dưới (x, y). Không đưa điểm thì giữ chỗ đang xem
+function zoomTo(r, x, y) {
+  if (!current()) return;
+  if (side) {
+    leavePair();
+    zoom = 1;
+    compareMode(false);
+  }
+  if (!r || Math.abs(r / fitReal() - 1) < 0.02) {
+    level = 0;
+    zoom = 1;
+    return size();
+  }
+  if (x != null) {
+    let p = spot(x, y),
+      a = area.getBoundingClientRect(),
+      k = r / fitReal(),
+      w = out.width * fitScale() * k,
+      h = out.height * fitScale() * k;
+    look = [
+      p[0] + (a.left + a.width / 2 - x) / w,
+      p[1] + (a.top + a.height / 2 - y) / h,
+    ];
+  }
+  level = r;
   size();
+  look = spot();
 }
-window.onresize = size;
+// d > 0: mức lớn hơn kế tiếp, d < 0: mức nhỏ hơn, 0: vừa khung
+function zoomBy(d) {
+  if (!d) return zoomTo(0);
+  let f = fitReal(),
+    now = level || f,
+    L = LEVELS.filter(
+      (r) => r >= Math.min(f, 1) && Math.abs(r / f - 1) > 0.04,
+    )
+      .concat(f)
+      .sort((a, b) => a - b),
+    r =
+      d > 0
+        ? L.find((r) => r > now * 1.01)
+        : L.reverse().find((r) => r < now * 0.99);
+  if (r) zoomTo(r);
+}
+area.addEventListener("scroll", () => {
+  if (level && !frame.hidden) look = spot();
+});
+window.onresize = () => size();
 function compareMode(on) {
   original.hidden = split.hidden = !on;
   compare.classList.toggle("active", on);

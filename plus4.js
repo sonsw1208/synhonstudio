@@ -87,7 +87,8 @@ function checkBlock() {
   const b = block("Giống người và tự kiểm tra");
   b.append(tick("Gửi kèm ảnh cắt khuôn mặt", sendFace, (v) => { sendFace = v; savePrefs(); }, "AI nhìn rõ mặt thật nên vẽ giống hơn. Tối đa 4 mặt."),
     picker("Kiểm tra sau khi vẽ", [["tat", "Tắt"], ["may", "Trên máy: số mặt, độ giống, khung ảnh"], ["ai", "Trên máy và AI: thêm tay, váy, vật lạ"]], qaMode, (v) => { qaMode = v; savePrefs(); }),
-    tick("Lỗi nặng thì tự chạy lại một lần", qaRetry, (v) => { qaRetry = v; savePrefs(); }, "Có thể tốn thêm một lượt vẽ"));
+    tick("Lỗi nặng thì tự chạy lại một lần", qaRetry, (v) => { qaRetry = v; savePrefs(); }, "Có thể tốn thêm một lượt vẽ"),
+    tick("AI vẽ gần quá thì thu về đúng cỡ và vẽ bù viền", fillEdge, (v) => { fillEdge = v; savePrefs(); }, "Chỉ tốn thêm một lượt vẽ ở ảnh bị phóng gần"));
   b.insertAdjacentHTML("beforeend", "<p>Mức có AI tốn thêm một lượt đọc cho mỗi ảnh. Ảnh cần xem lại có dấu ! trên dải phim.</p>");
   return b;
 }
@@ -120,7 +121,7 @@ for (const id of ["modelId", "visionId"]) $(id).addEventListener("change", quick
 const loadNow = $("loadModels").onclick;
 $("loadModels").onclick = async () => { await loadNow(); const a = [...$("ids").options].map((o) => o.value).filter(Boolean); if (a.length) { modelIds = a.slice(0, 600); savePrefs(); } quickModels(); };
 var gus = [], guForce = 0.7;
-Object.assign(PREF, { gus: [() => gus, (v) => Array.isArray(v) && (gus = v.filter((g) => typeof g?.name === "string" && Array.isArray(g.q) && g.q.length === 17 && Array.isArray(g.z) && g.z.length === 5))], guForce: [() => guForce, (v) => (guForce = Math.min(1, Math.max(0.1, +v || 0.7)))], sendFace: [() => sendFace, (v) => (sendFace = v !== false)], qaMode: [() => qaMode, (v) => (qaMode = ["tat", "may", "ai"].includes(v) ? v : "may")], qaRetry: [() => qaRetry, (v) => (qaRetry = !!v)], fineEdge: [() => fineEdge, (v) => (fineEdge = v !== false)], models: [() => modelIds, (v) => Array.isArray(v) && (modelIds = v.filter((x) => typeof x === "string"))] });
+Object.assign(PREF, { gus: [() => gus, (v) => Array.isArray(v) && (gus = v.filter((g) => typeof g?.name === "string" && Array.isArray(g.q) && g.q.length === 17 && Array.isArray(g.z) && g.z.length === 5))], guForce: [() => guForce, (v) => (guForce = Math.min(1, Math.max(0.1, +v || 0.7)))], sendFace: [() => sendFace, (v) => (sendFace = v !== false)], qaMode: [() => qaMode, (v) => (qaMode = ["tat", "may", "ai"].includes(v) ? v : "may")], qaRetry: [() => qaRetry, (v) => (qaRetry = !!v)], fillEdge: [() => fillEdge, (v) => (fillEdge = v !== false)], fineEdge: [() => fineEdge, (v) => (fineEdge = v !== false)], models: [() => modelIds, (v) => Array.isArray(v) && (modelIds = v.filter((x) => typeof x === "string"))] });
 // ---- Quản lý dự án ----
 window.library = function () {
   popup("Dự án", '<div class="row"><button class="gold" id="pSave">Lưu dự án đang mở</button><button id="pNew">Dự án mới</button><button onclick="modal.close();project.click()">Mở tệp</button><button onclick="modal.close();saveProject()">Tải tệp</button></div><input id="pFind" placeholder="Tìm dự án…"><select id="pSort"><option value="time">Mới nhất trước</option><option value="name">Tên A-Z</option></select><div class="stack" id="pList"></div><h3>Bản tự lưu</h3><div class="stack" id="pAuto"></div>');
@@ -128,7 +129,7 @@ window.library = function () {
   const draw = () => {
     const q = cleanStr($("pFind").value), by = $("pSort").value, list = all.filter((a) => cleanStr(a.title).includes(q)).sort((a, b) => (by === "name" ? a.title.localeCompare(b.title, "vi") : b.time - a.time));
     $("pList").replaceChildren(...list.map((a) => {
-      const r = document.createElement("div"), o = btn(a.title, () => openSaved(a)); r.className = "row pj"; o.className = "fill"; o.append(Object.assign(document.createElement("small"), { textContent: new Date(a.time).toLocaleString("vi") + " · " + (a.size / 1e6).toFixed(0) + " MB" }));
+      const r = document.createElement("div"), o = btn(a.title, () => openSaved(a)); r.className = "row pj"; o.className = "fill pc"; o.textContent = ""; const tx = document.createElement("span"); tx.textContent = a.title; o.append(coverBox(a.cover), tx); tx.append(Object.assign(document.createElement("small"), { textContent: new Date(a.time).toLocaleString("vi") + (a.count ? " · " + a.count + " ảnh" : "") + " · " + (a.size / 1e6).toFixed(0) + " MB" }));
       r.append(o, btn("Đổi tên", async () => { const n = prompt("Tên mới", a.title); if (n?.trim()) { await fetch("projects/doi-ten", { method: "POST", body: JSON.stringify({ id: a.id, name: n.trim() }) }); get(); } }), btn("Xóa", async () => { if (confirm('Chuyển "' + a.title + '" vào thư mục Da xoa?')) { await fetch("projects/xoa", { method: "POST", body: JSON.stringify({ id: a.id }) }); get(); } }));
       return r;
     }));
@@ -136,12 +137,12 @@ window.library = function () {
   };
   const get = async () => { all = await fetch("projects").then((r) => r.json()).catch(() => []); if ($("pList")) draw(); };
   $("pFind").oninput = $("pSort").onchange = draw;
-  $("pSave").onclick = async () => { if (!check()) return; const name = prompt("Tên dự án"); if (!name) return; const r = await fetch("projects", { method: "POST", body: JSON.stringify({ name, photos, index }) }); r.ok ? get() : alert("Lưu thất bại"); };
+  $("pSave").onclick = async () => { if (!check()) return; const name = prompt("Tên dự án"); if (!name) return; const r = await fetch("projects", { method: "POST", body: JSON.stringify({ name, photos, index, cover: await coverOf(photos).catch(() => "") }) }); r.ok ? get() : alert("Lưu thất bại"); };
   $("pNew").onclick = () => { if (!busy && (!photos.length || confirm("Đóng dự án hiện tại? Hãy lưu trước nếu cần."))) { photos = []; selection.clear(); anchor = 0; show(0); modal.close(); pick.click(); } };
   get(); recoverList($("pAuto"));
 };
 async function openSaved(a) {
   if (busy || (photos.length && !confirm("Thay dự án đang mở?"))) return;
   const r = await fetch("projects/" + a.id); if (!r.ok) return msg("Không mở được dự án");
-  const dt = new DataTransfer(); dt.items.add(new File([await r.blob()], "saved.lumi")); project.files = dt.files; project.onchange(); modal.close();
+  const blob = await r.blob(), dt = new DataTransfer(); dt.items.add(new File([blob], "saved.lumi")); project.files = dt.files; project.onchange(); modal.close(); lateCover(a, blob);
 }

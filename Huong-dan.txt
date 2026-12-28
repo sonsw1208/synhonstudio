@@ -34,12 +34,26 @@ QUA ĐÊM
 Gửi cả bộ cho Google với nửa giá, thường xong trong 24 giờ, tối đa 48 giờ. Tắt app được.
 Hôm sau mở lại đúng dự án, dán khóa, bấm nút mặt trăng, bấm Nhận ảnh.
 
+CHÂN DUNG STUDIO
+Mở Ảnh mẫu, chọn nhóm Chân dung studio: 11 bộ chụp có sẵn phông, ánh sáng, trang phục và dáng gợi ý.
+Nhóm Áo dài nằm ngay cạnh, cách dùng giống hệt. Nhóm này mặc định đổi sang áo dài của bộ, tắt ô Đổi cả trang phục nếu khách đã mặc áo dài.
+Bấm Dùng mẫu với AI, app mở công cụ Concept với yêu cầu viết sẵn. Trang phục khách được giữ, muốn đổi thì bật Đổi cả trang phục theo bộ này.
+Muốn thẻ là ảnh chụp thật: bấm Mở bài đã chọn, sao chép đúng ảnh số ghi trên nút, quay lại app bấm Ctrl V. Kéo thả ảnh hoặc Chọn ảnh thật từ máy cũng được. Có ảnh thật thì AI bám theo ảnh.
+App luôn giữ cỡ cảnh, vị trí và tư thế người như ảnh gốc. Muốn đổi thì tự bật Mở rộng khung, Cỡ người hoặc Chỉnh dáng. Bật Khóa người thì kiểu tóc cũng giữ nguyên, muốn đổi thì chọn kiểu ở mục Tóc của kịch bản. Nếu AI vẽ gần hơn gốc, app thu ảnh về đúng cỡ rồi vẽ bù viền, tốn thêm một lượt vẽ ở ảnh đó. Tắt ở khối Giống người và tự kiểm tra.
+
+ẢNH MẪU VÀ ẢNH GHÉP TRƯỚC SAU
+Mở ảnh đã chỉnh xong, bấm nút i trên thẻ Studio, Decor hay Lookbook, chọn Lấy ảnh đang xem làm ảnh mẫu.
+Ảnh ghép: nút Trước sau trong hộp Xuất, hoặc nút ảnh ghép dưới ảnh. Chọn cạnh nhau hay trên dưới, cỡ đăng mạng hay cỡ gốc.
+Số vàng trên ảnh nhỏ là số lớp kết quả. Trang đầu hiện dự án gần đây.
+
+
 PHÍM TẮT (giống Lightroom Classic, bấm Ctrl / để xem đủ)
-Mũi tên: đổi ảnh. \ trước sau. Y cạnh nhau. Z phóng 100%.
+Mũi tên: đổi ảnh. \ trước sau. Y cạnh nhau. Z hoặc Space: phóng 100% / vừa khung.
+Bấm vào ảnh để phóng ngay chỗ đó, kéo để dời ảnh. Ctrl + / Ctrl −, Ctrl + lăn chuột: phóng từng nấc. Ctrl 0 vừa khung, Ctrl Alt 0 cỡ thật. Đổi ảnh vẫn giữ mức phóng.
 P giữ, X bỏ, U bỏ dấu. Shift P hoặc Shift X: đánh dấu rồi sang ảnh sau.
 D chỉnh màu, R cắt, K cọ, Q xóa vết, O ẩn hiện vùng tô, V đen trắng, W chấm điểm trắng, Ctrl U tự động.
 Ctrl Shift C / V: chép, dán màu. Ctrl Shift S: đồng bộ màu ảnh đã chọn.
 Ctrl Shift E xuất. Ctrl E mở Photoshop. Ctrl Enter chạy công cụ đang mở.
-Giữ Space xem ảnh gốc. [ và ] đổi cỡ cọ. Alt để tẩy vùng tô.
+Đang cầm cọ thì giữ Space rồi kéo để dời ảnh. [ và ] đổi cỡ cọ. Alt để tẩy vùng tô.
 
 Dự án cũ .lumi mở được bằng nút Dự án > Mở tệp.

@@ -21,7 +21,8 @@ Sửa tệp nào thì đóng app rồi mở lại để thấy thay đổi. Khô
 | `Lumi Studio 3/Advanced` (khoảng 30 GB) | SAM 3.1, SeedVR2 | Chép từ máy cũ |
 | `Lumi Studio 3/looks` | Hình ảnh mẫu | Chép từ máy cũ |
 | `Kho model` | ViTMatte, SeedVR2 bản nhẹ | Tải trong app: Trên máy > Kho model |
-| `Du an`, `Mau rieng`, `Concept`, `Qua dem` | Ảnh khách và dữ liệu riêng | Tự chép nếu cần, không đưa lên GitHub |
+| `Du an`, `Concept`, `Qua dem` | Ảnh khách và dữ liệu riêng | Tự chép nếu cần, không đưa lên GitHub |
+| `Mau rieng` | Ảnh mẫu tự thêm | Repo có sẵn 4 ảnh concept, ảnh thêm sau không tự lên GitHub |
 
 Đặt thư mục `Lumi Studio 3` nằm cạnh thư mục này (`paths.cjs` tự tìm). Thiếu các thư mục trên thì phần AI trực tuyến, chỉnh màu và nhận diện mặt vẫn chạy.
 
@@ -35,6 +36,7 @@ Các tệp giao diện là script thường, nạp theo thứ tự trong `index.
 | `synhon.js`, `synhon.css`, `icons.js` | Bố cục, dock trái, thẻ tính năng |
 | `google.js` | Chọn model, giá tiền, chạy qua đêm |
 | `queue.js`, `keep.js` | Hàng chờ, quy trình chỉnh ảnh AI, ghép mặt và chi tiết gốc |
+| `khung.js` | Giữ cỡ cảnh: dặn AI, bù tỉ lệ khung và căn ảnh AI theo ảnh gốc |
 | `mau.js` | Màu AI: các gu, màu phông, hiệu ứng, giữ nét gốc |
 | `grade.js`, `fx-worker.js` | Bảng chỉnh tay và lõi tính màu |
 | `may.js`, `kho.cjs`, `engine.cjs`, `inference.cjs` | Công cụ trên máy, tải model |

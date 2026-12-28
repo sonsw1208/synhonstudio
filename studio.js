@@ -4,7 +4,7 @@ let selection = new Set(),
   anchor = 0,
   side = false,
   pan = null,
-  space = false;
+  space = null;
 const targets = () =>
   selection.size ? photos.filter((p) => selection.has(p)) : photos;
 const make = (w, h) => {
@@ -219,6 +219,7 @@ function renderList() {
   count.textContent = selection.size
     ? "Đã chọn " + selection.size + "/" + photos.length
     : photos.length + " ảnh";
+  $("dropSel").hidden = !selection.size;
   photos.forEach((p, i) => {
     let b = btn(
         "",
@@ -242,9 +243,9 @@ function renderList() {
     im.src = topLayer(p).src;
     im.loading = "lazy";
     b.classList.toggle("chosen", selection.has(p));
-    b.dataset.n = p.layers.length - 1;
-    b.title = p.name + " • Ctrl hoặc Shift để chọn nhiều";
+    b.title = p.name + (p.layers.length > 1 ? " • " + (p.layers.length - 1) + " lớp kết quả" : " • Chưa chỉnh") + " • Ctrl hoặc Shift để chọn nhiều";
     b.append(im);
+    if (p.layers.length > 1) b.append(Object.assign(document.createElement("i"), { className: "n", textContent: p.layers.length - 1 }));
     strip.append(b);
   });
   let p = current();
@@ -295,8 +296,37 @@ function renderList() {
     }
   };
   stackBar.append(
-    btn("Nhập lớp đến lớp đang xem", () => operate("Đã nhập lớp", (c) => c)),
+    Object.assign(btn("Nhập lớp", mergeLayers), {
+      title: "Gộp các lớp từ dưới lên đến lớp đang xem thành một. Ảnh gốc, lớp ẩn và lớp phía trên được giữ lại. Ctrl Z để hoàn tác.",
+    }),
   );
+}
+// Gộp mọi lớp đang hiện từ lớp 1 đến lớp đang xem, đúng như hình trên màn hình
+function mergeLayers() {
+  if (!check()) return;
+  let p = current(),
+    end = p.pos,
+    part = p.layers.slice(1, end + 1);
+  if (part.filter((l) => !l.hidden).length + (p.tune.some(Boolean) || gradeOn(p) ? 1 : 0) < 2)
+    return msg("Cần ít nhất hai lớp đang hiện, tính đến lớp đang xem");
+  run(async () => {
+    let c = await full(p),
+      src = c.toDataURL();
+    if (src.length < 10) throw Error("Không đủ bộ nhớ cho ảnh");
+    remember(p);
+    let hidden = part.filter((l) => l.hidden);
+    p.layers.splice(1, end, ...hidden, { title: "Lớp đã nhập", src });
+    p.pos = hidden.length + 1;
+    p.tune = zero();
+    p.grade = undefined;
+    await show(index);
+    msg("Đã nhập " + (part.length - hidden.length) + " lớp thành một");
+  });
+}
+function dropSelect() {
+  selection = new Set();
+  renderList();
+  if (group === "bo") panel();
 }
 function selectSet() {
   selection = selection.size ? new Set() : new Set(photos);
@@ -323,6 +353,7 @@ function pairView() {
   compareMode(false);
   if (next) {
     side = true;
+    level = 0;
     area.classList.add("pair");
     original.hidden = false;
     mask.hidden = true;
@@ -338,15 +369,7 @@ function pairView() {
   } else zoomBy(0);
 }
 function nativeView() {
-  if (!check()) return;
-  leavePair();
-  zoom =
-    actualWidth /
-    Math.min(
-      area.clientWidth - 40,
-      ((area.clientHeight - 40) * out.width) / out.height,
-    );
-  size();
+  zoomTo(1);
 }
 function pairExport() {
   if (!check()) return;
@@ -451,13 +474,6 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     backStep(e.shiftKey ? 1 : -1);
   }
-  if (e.code === "Space" && current() && !side) {
-    e.preventDefault();
-    space = true;
-    original.hidden = false;
-    original.style.clipPath = "none";
-    mask.style.opacity = 0;
-  }
   if (["[", "]"].includes(e.key)) {
     brushSize = Math.min(
       160,
@@ -466,33 +482,5 @@ window.addEventListener("keydown", (e) => {
     if ($("radius")) $("radius").value = brushSize;
   }
 });
-function endSpace() {
-  if (space) {
-    space = false;
-    original.hidden = split.hidden;
-    divider.oninput();
-    mask.style.opacity = "";
-    pan = null;
-  }
-}
-window.onkeyup = (e) => {
-  if (e.code === "Space") endSpace();
-};
-window.onblur = endSpace;
-area.addEventListener(
-  "pointerdown",
-  (e) => {
-    if (space) {
-      e.stopPropagation();
-      pan = [e.clientX + area.scrollLeft, e.clientY + area.scrollTop];
-      area.setPointerCapture(e.pointerId);
-    }
-  },
-  true,
-);
-area.onpointermove = (e) => {
-  if (pan) area.scrollTo(pan[0] - e.clientX, pan[1] - e.clientY);
-};
-area.onpointerup = () => (pan = null);
 if (location.protocol === "http:")
   setInterval(() => fetch("ping").catch(() => {}), 30000);

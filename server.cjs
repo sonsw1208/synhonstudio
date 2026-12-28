@@ -7,7 +7,7 @@ const http = require("node:http"),
 const prefix = "/" + crypto.randomUUID() + "/",
   dir = path.join(__dirname, "Du an"),
   assets = new Set([
-    "synhon.css", "icons.js", "google.js", "may.js", "mau.js", "phim.js", "synhon.js", "fx-worker.js", "keep.js", "grade.js", "script4.js", "queue.js", "panel4.js", "extras.js", "looks4.js", "plus4.js", "set4.js",
+    "synhon.css", "icons.js", "google.js", "may.js", "mau.js", "them.js", "chandung.js", "khung.js", "phim.js", "synhon.js", "fx-worker.js", "keep.js", "grade.js", "script4.js", "queue.js", "panel4.js", "extras.js", "looks4.js", "plus4.js", "set4.js",
     "styles.css",
     "styles.js",
     "local.js",
@@ -93,11 +93,15 @@ async function cloud(req, route, send) {
   const r = await fetch(url, { method: req.method, redirect: "error", signal: AbortSignal.timeout(355000), headers: { ...(route.startsWith("google/") ? { "x-goog-api-key": key } : { Authorization: "Bearer " + key }), ...(post ? { "Content-Type": "application/json" } : {}) }, body: post ? await body(req, 120e6) : undefined });
   send(r.status, Buffer.from(await r.arrayBuffer())); return true;
 }
+const JPG = /^data:image\/jpeg;base64,/, capDir = path.join(mine, "cuoi"), capList = () => { try { return JSON.parse(fs.readFileSync(path.join(capDir, "cuoi.json"))); } catch { return []; } };
+// Ảnh bìa dự án: Du an/bia/<mốc thời gian>-<số ảnh>.jpg. Thiếu bìa thì dự án vẫn mở bình thường
+const bia = path.join(dir, "bia"), putCover = (time, n, img) => { if (typeof img === "string" && JPG.test(img)) put(path.join(bia, time + "-" + (Math.floor(+n) || 0) + ".jpg"), Buffer.from(img.split(",")[1], "base64")); };
+const coverMap = () => { try { return new Map(fs.readdirSync(bia).filter((f) => /^\d+-\d+\.jpg$/.test(f)).map((f) => [f.split("-")[0], f])); } catch { return new Map(); } };
 const nightDir = path.join(__dirname, "Qua dem");
 async function more(req, route, send) {
   const post = req.method === "POST";
   let m;
-  if (route === "autosave") return send(200, JSON.stringify(sessions().map((s) => { try { return { id: s.id, time: s.time, count: JSON.parse(fs.readFileSync(path.join(auto, s.f))).photos.length }; } catch { return null; } }).filter(Boolean)));
+  if (route === "autosave") return send(200, JSON.stringify(sessions().map((s) => { try { const d = JSON.parse(fs.readFileSync(path.join(auto, s.f))); return { id: s.id, time: s.time, count: d.photos.length, cover: /^data:image\/jpeg;base64,/.test(d.cover) ? d.cover : "" }; } catch { return null; } }).filter(Boolean)));
   if ((m = /^autosave\/blob\/([^/]+)$/.exec(route)) && UUID.test(m[1])) {
     const f = path.join(auto, "lop", m[1]);
     if (post) { put(f, await body(req, 500e6)); return send(201, "{}"); }
@@ -133,6 +137,21 @@ async function more(req, route, send) {
     fs.rmSync(path.join(mine, id + ".jpg"), { force: true });
     return send(200, "{}");
   }
+  if (route === "cuoi" && !post) return send(200, JSON.stringify(capList()));
+  if ((m = /^cuoi\/([0-9a-f]{16}-(truoc|sau)\.jpg)(\?\d+)?$/.exec(route)) && !post) { const f = path.join(capDir, m[1]); return fs.existsSync(f) ? send(200, fs.readFileSync(f), "image/jpeg") : send(404); }
+  if (/^cuoi(\/xoa)?$/.test(route) && post) {
+    const d = JSON.parse(await body(req, 20e6)); if (typeof d.key !== "string" || !d.key || d.key.length > 300) return send(400);
+    const id = crypto.createHash("sha256").update(d.key).digest("hex").slice(0, 16), list = capList().filter((x) => x.id !== id);
+    if (route === "cuoi") {
+      if (![d.truoc, d.sau].every((v) => typeof v === "string" && JPG.test(v))) return send(400);
+      for (const k of ["truoc", "sau"]) put(path.join(capDir, id + "-" + k + ".jpg"), Buffer.from(d[k].split(",")[1], "base64"));
+      list.push({ key: d.key, id, time: Date.now() });
+    }
+    put(path.join(capDir, "cuoi.json"), JSON.stringify(list));
+    if (route !== "cuoi") for (const k of ["truoc", "sau"]) fs.rmSync(path.join(capDir, id + "-" + k + ".jpg"), { force: true });
+    return send(200, "{}");
+  }
+  if ((m = /^projects\/bia\/(\d+-\d+\.jpg)$/.exec(route)) && !post) { const f = path.join(bia, m[1]); return fs.existsSync(f) ? send(200, fs.readFileSync(f), "image/jpeg") : send(404); }
   if (route === "concept" && !post) return send(200, JSON.stringify(conceptList()));
   if ((m = /^concept\/([0-9a-f-]{36})-([0-9a-f]{8})\.jpg(\?\d+)?$/.exec(route)) && UUID.test(m[1])) { const f = path.join(conc, m[1] + "-" + m[2] + ".jpg"); return fs.existsSync(f) ? send(200, fs.readFileSync(f), "image/jpeg") : send(404); }
   if (route === "concept" && post) {
@@ -156,8 +175,9 @@ async function more(req, route, send) {
     return send(200, "{}");
   }
   if (/^projects\//.test(route) && post) {
-    const d = JSON.parse(await body(req, 5000));
+    const d = JSON.parse(await body(req, 2e6));
     if (!/^\d+-[a-f0-9]+\.lumi$/.test(d.id || "") || !fs.existsSync(path.join(dir, d.id))) return send(404);
+    if (route === "projects/bia") { putCover(d.id.split("-")[0], d.count, d.img); return send(200, "{}"); }
     if (route === "projects/xoa") { const t = path.join(dir, "Da xoa"); fs.mkdirSync(t, { recursive: true }); fs.renameSync(path.join(dir, d.id), path.join(t, d.id)); return send(200, "{}"); }
     if (typeof d.name !== "string" || !d.name.trim()) return send(400);
     const to = path.join(dir, d.id.split("-")[0] + "-" + Buffer.from(d.name.trim().slice(0, 32)).toString("hex") + ".lumi");
@@ -195,7 +215,7 @@ const server = http.createServer(async (req, res) => {
   let route = req.url.slice(prefix.length) || "index.html";
   last = Date.now();
   try {
-    if ((/^(autosave|mau|concept|qua-dem)(\/|$)/.test(route) || /^projects\/(doi-ten|xoa)$/.test(route)) || route.startsWith("photoshop/")) return await more(req, route, send);
+    if ((/^(autosave|mau|concept|qua-dem|cuoi)(\/|$)/.test(route) || /^projects\/(doi-ten|xoa|bia(\/[\d-]+\.jpg)?)$/.test(route)) || route.startsWith("photoshop/")) return await more(req, route, send);
     if (route.startsWith("advanced/"))
       return await require("./advanced.cjs")(req, res, route, send);
     if (/^kho(\/|$)/.test(route)) return await require("./kho.cjs").route(req, route, send);
@@ -257,11 +277,12 @@ const server = http.createServer(async (req, res) => {
       return send(200, fs.existsSync(f) ? fs.readFileSync(f) : "{}");
     }
     if (route === "projects" && req.method === "GET") {
-      let arr = [];
+      let arr = [], cv = coverMap();
       if (fs.existsSync(dir))
         for (let f of fs.readdirSync(dir).sort().reverse())
           if (/^\d+-[a-f0-9]+\.lumi$/.test(f))
             arr.push({
+              cover: cv.has(f.split("-")[0]) ? "projects/bia/" + cv.get(f.split("-")[0]) : "", count: +(cv.get(f.split("-")[0]) || "").split(/[-.]/)[1] || 0,
               id: f, title: Buffer.from(f.split("-")[1].split(".")[0], "hex").toString(), time: +f.split("-")[0], size: fs.statSync(path.join(dir, f)).size,
               name:
                 Buffer.from(f.split("-")[1].split(".")[0], "hex").toString() +
@@ -283,12 +304,12 @@ const server = http.createServer(async (req, res) => {
       let data = Buffer.concat(parts);
       fs.mkdirSync(dir, { recursive: true });
       if (route === "projects") {
-        let name = JSON.parse(data).name;
+        let { name, cover, photos: list } = JSON.parse(data), time = Date.now();
         if (!name || typeof name !== "string") return send(400);
         fs.writeFileSync(
           path.join(
             dir,
-            Date.now() +
+            time +
               "-" +
               Buffer.from(name.slice(0, 32)).toString("hex") +
               ".lumi",
@@ -296,6 +317,7 @@ const server = http.createServer(async (req, res) => {
           data,
           { flag: "wx" },
         );
+        try { putCover(time, list?.length, cover); } catch {}
       } else {
         let ps = photoshop();
         if (!ps || data.toString("ascii", 0, 4) !== "8BPS") return send(404);

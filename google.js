@@ -42,7 +42,7 @@ const blob64 = async (b) => (await read(b)).split(",")[1];
 const RATIOS = ["1:1", "3:2", "2:3", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"];
 const nearRatio = (w, h) => RATIOS.reduce((a, b) => { const f = (s) => { const [x, y] = s.split(":"); return Math.abs(Math.log(x / y / (w / h))); }; return f(b) < f(a) ? b : a; });
 async function gemBody(c, o, maskC) {
-  const lim = asCanvas(limit(c, 2048)), low = 560 / Math.min(lim.width, lim.height), im = maskC && low > 1 ? scalePic(lim, lim.width * low, lim.height * low) : lim, parts = []; let size = maskC && Math.max(c.width, c.height) < 1100 ? "1K" : { 1024: "1K", 4096: "4K" }[o.res] || "2K";
+  const lim = asCanvas(limit(c, 2048)), low = 560 / Math.min(lim.width, lim.height), im = !maskC ? padMirror(lim) : low > 1 ? scalePic(lim, lim.width * low, lim.height * low) : lim, parts = []; let size = maskC && Math.max(c.width, c.height) < 1100 ? "1K" : { 1024: "1K", 4096: "4K" }[o.res] || "2K";
   if (maskC && Math.min(im.width, im.height) >= 512) { // sửa đúng vùng: trắng là phần được đổi
     const m = make(im.width, im.height), g = ctx(m), t = make(im.width, im.height);
     ctx(t).drawImage(maskC, 0, 0, t.width, t.height); const a = alphaOf(t), d = g.createImageData(m.width, m.height);
@@ -59,17 +59,11 @@ async function gemImage(d) {
   if (!p) throw Error(/SAFETY|PROHIBITED|BLOCK/i.test((c?.finishReason || "") + (d.promptFeedback?.blockReason || "")) ? "Google từ chối ảnh hoặc yêu cầu này" : "Google không trả ảnh, hãy chạy lại");
   return decode("data:" + (p.inlineData.mimeType || "image/png") + ";base64," + p.inlineData.data);
 }
-function fitPic(pic, c) {
-  const a = pic.width / pic.height / (c.width / c.height);
-  if (Math.abs(a - 1) < 0.04) return scalePic(pic);
-  const w = a > 1 ? pic.height * (c.width / c.height) : pic.width, h = a > 1 ? pic.height : pic.width / (c.width / c.height), z = make(w, h);
-  ctx(z).drawImage(pic, (w - pic.width) / 2, (h - pic.height) / 2); z.reframed = true; return z;
-}
 const paintLux = window.paintAI;
 window.paintAI = async function (c, o, signal, m) {
-  if (o.ready) return fitPic(o.ready, c);
+  if (o.ready) return fitShot(o.ready, c, o, m, o.matted);
   if (!gem(o.model)) return paintLux(c, o, signal, m);
-  return fitPic(await gemImage(await gcall(gRoute(o.model), await gemBody(c, o, m), signal)), c);
+  return fitShot(await gemImage(await gcall(gRoute(o.model), await gemBody(c, o, m), signal)), c, o, m, !m);
 };
 const askLux = window.askVision;
 window.askVision = async function (prompt, images, signal) {
@@ -128,10 +122,12 @@ window.editJob = async function (j, stage, p, o) {
 async function nightPack(j, stage, p, o) {
   let note = ""; const src = await full(p);
   if (o.read !== "tat") { stage("Đọc ảnh"); note = await readPhoto(p, src, o.want, j.signal); }
-  const q = { ...o, prompt: buildPrompt(o, note) };
+  const q = { ...o, prompt: buildPrompt(o, note) + (await shotRule(src, o)) };
   if (sendFace) try { stage("Cắt mặt"); const f = await faceCrops(p); if (f.length) { q.samples = [...o.samples, ...f]; q.prompt += "\n\n" + f.length + " ảnh cuối là gương mặt thật của người trong ảnh chính, từ trái sang phải. Chỉ dùng để giữ nhận dạng."; } } catch {}
+  if (o.samples.length) { const s = await fitSamples(o.samples, src, o); if (s.some((x, i) => x !== o.samples[i])) { q.samples = [...s, ...q.samples.slice(o.samples.length)]; q.prompt += PADNOTE; } }
   stage("Đóng gói"); p.layers[0].id ??= crypto.randomUUID();
-  const keepO = Object.fromEntries(["title", "want", "finish", "engine", "face", "zone", "light", "force", "keepStrength", "gu", "strength", "only", "oldVeil", "auto", "softOnly", "lightOnly", "model", "res", "grade"].filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+  const keepO = Object.fromEntries(["title", "want", "rules", "finish", "engine", "face", "zone", "light", "force", "keepStrength", "gu", "clean", "strength", "only", "oldVeil", "auto", "softOnly", "lightOnly", "model", "res", "grade"].filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+  keepO.matted = true; keepO.free = freeShot(o);
   keepO.keepZones = (o.keepZones || []).filter((z) => z !== "vung");
   nightBag.push({ key: crypto.randomUUID(), layer: p.layers[0].id, name: p.name, o: keepO, body: await gemBody(src, q) });
 }

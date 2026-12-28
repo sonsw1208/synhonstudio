@@ -7,13 +7,13 @@ const picker = (label, list, val, set) => { const l = document.createElement("la
 const tick = (label, on, set, title = "") => { const l = document.createElement("label"), i = document.createElement("input"); i.type = "checkbox"; i.checked = on; i.onchange = () => set(i.checked); l.className = "tick"; l.title = title; l.append(i, " " + label); return l; };
 
 // Lựa chọn riêng của từng công cụ, giữ khi đổi công cụ
-const pickd = { 4: { khoa: 1, dang: 1, sang: "mau", tone: "Giữ tông gốc" }, 8: { khoa: 1, sang: "mau", tone: "Giữ tông gốc" }, 5: { viec: "da", tone: "", muc: "Vừa", phan: ["Môi", "Mắt", "Má hồng", "Lông mày"], deu: 1, mun: 1, vungda: "da" }, 6: { viec: "vay", gau: "giu", chi: 1, voancu: 0, chivoan: 1 }, 9: { style: "Tự chọn", tp: 0, dang: 0, muc: "Vừa" } };
+const pickd = { 4: { khoa: 1, dang: 1, sang: "mau", tone: "Giữ tông gốc" }, 8: { khoa: 1, dang: 1, sang: "mau", tone: "Giữ tông gốc" }, 5: { viec: "da", tone: "", muc: "Vừa", phan: ["Môi", "Mắt", "Má hồng", "Lông mày"], deu: 1, mun: 1, vungda: "da" }, 6: { viec: "vay", gau: "giu", chi: 1, voancu: 0, chivoan: 1 }, 9: { style: "Tự chọn", tp: 0, dang: 0, muc: "Vừa" } };
 const SWAP = [
   ["khoa", "Khóa người", "Giữ nguyên khuôn mặt, tóc, cơ thể và trang phục của mọi người, chỉ hòa ánh sáng và bóng cho hợp cảnh mới"],
   ["dang", "Giữ dáng và góc mặt", "Giữ đúng dáng đứng ngồi, vị trí tay chân và góc quay đầu"],
   ["vitri", "Ép vị trí gốc", "Đặt người đúng vị trí, đúng cỡ và đúng mép cắt như ảnh gốc"],
   ["rong", "Mở rộng khung", "Lùi máy ra, thêm sàn, thêm chân váy và khoảng thở quanh người"],
-  ["bocuc", "Bố cục theo mẫu", "Sắp xếp người và khoảng trống theo bố cục của ảnh mẫu"],
+  ["bocuc", "Bố cục theo mẫu", "Sắp xếp phông và đạo cụ theo bố cục của ảnh mẫu, người giữ nguyên cỡ và vị trí"],
   ["daocu", "Thay đạo cụ", "Dùng đạo cụ của ảnh mẫu thay cho đạo cụ cũ"],
   ["trangphuc", "Thay trang phục", "Thay trang phục và phụ kiện theo ảnh mẫu cho hợp cảnh"],
   ["voan", "Voan, mũ theo mẫu", "Thêm voan hoặc mũ như trong ảnh mẫu"],
@@ -93,6 +93,8 @@ async function readRef(kind) {
   });
 }
 const syncNote = new WeakMap(), keepSet = new Set();
+let autoClean = false;
+const cleanTick = () => { const t = tick("Tự làm sạch phông sau khi tạo", autoClean, (v) => { autoClean = v; savePrefs(); }, "Dành cho phông trơn. Chạy trên máy, không tốn API, giữ nguyên người. Có vùng tô thì chỉ làm trong vùng."); t.classList.add("stay"); return t; };
 let splitZones = true, regionMode = "yeucau", frameRatio = "0";
 function afterBlock() {
   const box = block("Sau khi tạo ảnh · giữ chi tiết gốc"), upd = () => (box.firstChild.textContent = "Sau khi tạo ảnh · " + [keep && "ghép mặt", ...[...keepSet].map((k) => KEEP[k].split(",")[0].toLowerCase())].filter(Boolean).join(", "));
@@ -149,19 +151,20 @@ function weddingPanel() {
     picker("Upscale trên máy", upList(), wed.engine, (v) => (wed.engine = v)),
     picker("Gu màu sau khi vẽ", [["", "Không dùng"], ...gus.map((g, i) => [String(i + 1), g.name])], String(wed.gu || ""), (v) => (wed.gu = +v)), keepC, tick("Thêm các nút đang chọn ở Kịch bản", wed.scen, (v) => (wed.scen = v)), btn("Kịch bản · " + scenarioText(), scriptsBox), one,
     btn(selection.size ? "Chỉnh " + selection.size + " ảnh đã chọn" : "Chỉnh " + todo.length + " ảnh chưa làm", () => wedRun(selection.size ? targets() : photos.filter((p) => p.layers.length === 1))));
+  one.before(cleanTick());
   if (failed.length) tools.append(btn("Chạy lại " + failed.length + " ảnh lỗi", () => wedRun(failed.filter((p) => photos.includes(p)))));
-  if (custom[wed.preset.slice(1)] && wed.preset[0] === "@") tools.append(btn("Xóa preset này", () => { if (confirm("Xóa preset " + wed.preset.slice(1) + "?")) { delete custom[wed.preset.slice(1)]; wed.preset = "studio"; saveSettings(); panel(); } }));
+  if (custom[wed.preset.slice(1)] && wed.preset[0] === "@") tools.append(btn("Xóa preset này", () => { if (confirm("Xóa preset " + wed.preset.slice(1) + "?")) { dropCap(wed.preset); delete custom[wed.preset.slice(1)]; wed.preset = "studio"; saveSettings(); panel(); } }));
 }
 function askCost(n, perEdit, reads, samples) {
   return confirm("Gửi " + n + " ảnh" + (samples ? " cùng " + samples + " ảnh mẫu" : "") + " đến OpenLux bằng khóa của bạn?\n\nTối thiểu " + n * perEdit + " lượt vẽ" + (reads ? " và " + reads + " lượt đọc ảnh" : "") + ". Có thể phát sinh phí.");
 }
-const willRead = (list, o) => (qaMode === "ai" && !o.raw ? list.length : 0) + (o.read === "tat" || o.raw ? 0 : list.filter((p) => !p.reading?.edited).length);
+const willRead = (list, o) => (qaMode === "ai" && !o.raw ? list.length : 0) + (o.read === "tat" || o.raw ? 0 : list.filter((p) => (o.spot ? !zoneEdited(p, o.spot) : !p.reading?.edited)).length);
 function wedRun(list) {
   if (!current()) return msg("Hãy mở ảnh trước");
   if (!list.length) return msg("Không còn ảnh chưa làm. Chọn ảnh bằng Ctrl hoặc Shift để làm lại.");
   if (!needKey(readMode !== "tat")) return;
   const s = wed.preset[0] === "@" ? [wed.preset.slice(1), "", custom[wed.preset.slice(1)]] : WED[wed.preset];
-  const o = { title: s[0], want: s[2] + (wed.extra?.trim() && wed.extra !== s[2] ? "\nYêu cầu thêm, ưu tiên cao nhất: " + wed.extra.trim() : ""), rules: wed.scen ? scenarioRules() : "", model: $("modelId").value.trim(), grade: $("grade").value, res: 2048, samples: [], read: readMode, finish: +wed.size, engine: wed.engine, face: wed.face, zone: faceZone, light: faceLight, force: faceForce, keepZones: [...wed.keepz], gu: wed.gu && gus[wed.gu - 1] ? { g: gus[wed.gu - 1], k: guForce } : null };
+  const o = { title: s[0], want: s[2] + (wed.extra?.trim() && wed.extra !== s[2] ? "\nYêu cầu thêm, ưu tiên cao nhất: " + wed.extra.trim() : ""), rules: wed.scen ? scenarioRules() : "", model: $("modelId").value.trim(), grade: $("grade").value, res: 2048, samples: [], read: readMode, finish: +wed.size, engine: wed.engine, face: wed.face, zone: faceZone, light: faceLight, force: faceForce, keepZones: [...wed.keepz], clean: autoClean, gu: wed.gu && gus[wed.gu - 1] ? { g: gus[wed.gu - 1], k: guForce } : null };
   if (!askCost(list.length, 1, willRead(list, o), 0)) return;
   for (const p of list) enqueue(p, s[0], (j, st) => editJob(j, st, p, o));
 }
@@ -177,7 +180,9 @@ window.panel = function () {
     if (extra.length) shelf ? shelf.after(...extra) : tools.prepend(...extra);
     if (mode !== 14) text.after(picker("AI đọc ảnh trước khi sửa", Object.entries(READS), readMode, (v) => { readMode = v; savePrefs(); }), btn("Đọc thử, xem và sửa ghi chú", readNow));
     if (mode === 3 || mode === 13) text.after(picker("Khung ảnh", [["0", "Giữ khung"], [String(2 / 3), "Mở ra 2:3"], ["0.75", "Mở ra 3:4"], ["0.8", "Mở ra 4:5"], ["1", "Mở ra 1:1"], ["1.5", "Mở ra 3:2"], [String(4 / 3), "Mở ra 4:3"], [String(16 / 9), "Mở ra 16:9"]], frameRatio, (v) => (frameRatio = v)));
+    if (mode === 4 || mode === 8) $("refText")?.after(btn("Cân màu theo ảnh mẫu", () => (refs[0] ? matchColor(refs[0], false) : msg("Chọn ảnh tham chiếu trước"))));
     first?.before(afterBlock());
+    if (mode !== 14) first?.before(cleanTick());
     $("finishSize")?.add(new Option("6K", "6144"), 2);
     if ($("finishSize")) $("finishSize").value = finish;
     $("brush")?.append(picker("Cách sửa vùng", [["yeucau", "Theo yêu cầu"], ["phucche", "Phục chế một nút"], ["dep", "Làm đẹp mặt, da, tóc"]], regionMode, (v) => (regionMode = v)), tick("Sửa riêng từng vùng rời nhau", splitZones, (v) => (splitZones = v), "Mỗi vùng được cắt sát và gửi riêng ở độ phân giải cao. Tốn một lượt vẽ cho mỗi vùng."));
@@ -208,7 +213,7 @@ window.aiRun = function (list) {
     refNote: note.length ? "Các ảnh sau ảnh chính theo thứ tự: " + note.join("; ") + ". Không chép người, chữ hay logo từ các ảnh này." : "",
     model: $("modelId").value.trim(), grade: $("grade").value, res: +res, samples: [], read: raw ? "tat" : readMode,
     pad: mode === 12 ? +$("padSize").value : 0, ratio: mode === 3 || mode === 13 ? +frameRatio : 0,
-    mask: local ? softened(+$("feather").value) : null, split: local && splitZones,
+    mask: local ? softened(+$("feather").value) : null, spot: local ? zoneKey() : null, clean: !raw && autoClean, split: local && splitZones,
     auto: local ? "" : mode === 5 ? (k.viec === "da" ? k.vungda : k.viec === "makeup" ? "mat" : k.viec === "toc" ? "toc" : "") : "",
     only: local ? "" : mode === 6 && k.viec === "vay" && k.chi ? "vay" : mode === 6 && k.viec === "voan" && k.chivoan ? "voan" : mode === 5 && k.viec === "kieutoc" ? "toc" : "", oldVeil: !!k.voancu,
     softOnly: mode === 5 && !local, strength: +$("strength").value / 100, finish: +finish, engine: $("postModel")?.value || "",

@@ -1,6 +1,6 @@
 "use strict";
 // Synhon 4 · Tự lưu, PSD có mặt nạ và ICC, Photoshop hai chiều, mẫu riêng, 6K
-const PREF = { read: [() => readMode, (v) => (readMode = READS[v] ? v : "ky")], parallel: [() => parallel, (v) => (parallel = Math.min(4, Math.max(1, +v || 2)))], zone: [() => faceZone, (v) => (faceZone = ["loi", "mat", "toc"].includes(v) ? v : "mat")], light: [() => faceLight, (v) => (faceLight = LIGHT[v] ? v : "vua")], model: [() => $("modelId").value, (v) => v && ($("modelId").value = v)], vision: [() => $("visionId").value, (v) => ($("visionId").value = v || "")] };
+const PREF = { clean: [() => autoClean, (v) => (autoClean = v === true)], read: [() => readMode, (v) => (readMode = READS[v] ? v : "ky")], parallel: [() => parallel, (v) => (parallel = Math.min(4, Math.max(1, +v || 2)))], zone: [() => faceZone, (v) => (faceZone = ["loi", "mat", "toc"].includes(v) ? v : "mat")], light: [() => faceLight, (v) => (faceLight = LIGHT[v] ? v : "vua")], model: [() => $("modelId").value, (v) => v && ($("modelId").value = v)], vision: [() => $("visionId").value, (v) => ($("visionId").value = v || "")] };
 $("modelId").insertAdjacentHTML("afterend", '<label>Mô hình đọc ảnh • /v1/chat/completions</label><input id="visionId" list="ids" placeholder="Chọn mô hình xem được ảnh"><label class="tick"></label>');
 window.saveSettings = function () {
   fetch("settings", { method: "POST", body: JSON.stringify({ custom, styles: JSON.parse(localStorage.lumiStyles || "{}"), prefs: Object.fromEntries(Object.entries(PREF).map(([k, [g]]) => [k, g()])) }) }).catch(() => msg("Không lưu được thiết lập"));
@@ -34,7 +34,7 @@ async function autosave() {
   if (saving) return autosaveSoon();
   saving = true;
   try {
-    const man = { time: Date.now(), index, photos: [] };
+    const man = { time: Date.now(), index, cover: await coverOf(photos).catch(() => ""), photos: [] };
     for (const p of [...photos]) {
       const q = { name: p.name, pos: p.pos, tune: p.tune, grade: p.grade, reading: p.reading, qa: p.qa, flag: p.flag, layers: [] };
       for (const l of p.layers) {
@@ -53,15 +53,16 @@ async function autosave() {
 }
 async function recoverList(box) {
   const a = await (await fetch("autosave")).json().catch(() => []);
-  for (const s of a.filter((s) => s.id !== session)) box.append(btn("Khôi phục phiên " + new Date(s.time).toLocaleString("vi") + " · " + s.count + " ảnh", () => {
-    if (photos.length && !confirm("Thay dự án đang mở?")) return;
+  for (const s of a.filter((s) => s.id !== session)) { const b = btn("", () => recoverSession(s)), t = document.createElement("span"); b.className = "pc"; t.textContent = new Date(s.time).toLocaleString("vi") + " · " + s.count + " ảnh"; b.append(coverBox(s.cover), t); box.append(b); }
+}
+function recoverSession(s) {
+    if (busy || (photos.length && !confirm("Thay dự án đang mở?"))) return;
     modal.close();
     run(async () => {
       const m = await (await fetch("autosave/" + s.id)).json(), list = [];
       for (const p of m.photos) { for (const l of p.layers) { l.src = await (await fetch("autosave/blob/" + l.id)).text(); if (!/^data:image\/(jpeg|png|webp);base64,/.test(l.src)) throw Error("Bản tự lưu bị thiếu ảnh"); sent.add(l.id); } list.push(p); }
       selection.clear(); photos = list; await show(Math.min(m.index, list.length - 1)); msg("Đã khôi phục " + list.length + " ảnh");
     });
-  }));
 }
 const libOld = window.library;
 window.library = function () { libOld(); const h = document.createElement("h3"), d = document.createElement("div"); h.textContent = "Bản tự lưu"; d.className = "stack"; $("shelf").after(h, d); recoverList(d); };
