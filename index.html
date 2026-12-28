@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Synhon Studio</title>
+<link rel="icon" href="ui/icon.png"><link rel="stylesheet" href="synhon.css">
+<body>
+<header>
+  <img class="logo" src="ui/logo.png" alt="Synhon Studio">
+  <div class="title"><span id="fileName"></span><span id="meta"></span><span id="saved"></span></div>
+  <nav class="top" aria-label="Dự án">
+    <button id="nightBtn" class="round" onclick="nightBox()" title="Qua đêm" hidden></button>
+    <button id="openBtn" class="round" onclick="library()" title="Dự án"></button>
+    <button id="setBtn" class="round" onclick="config.showModal()" title="Cài đặt"></button>
+    <button id="outBtn" class="gold" onclick="exportOpen()">Xuất</button>
+  </nav>
+</header>
+<nav id="dock" aria-label="Công cụ"></nav>
+<main id="view">
+  <div id="area">
+    <div id="empty">
+      <div class="finder"><i></i><i></i><i></i><i></i><img src="ui/may-anh.png" alt=""></div>
+      <h1>Thả ảnh vào đây</h1>
+      <div class="row"><button class="gold big" onclick="pick.click()">Chọn ảnh</button></div>
+    </div>
+    <div id="frame" hidden>
+      <canvas id="out"></canvas><canvas id="original" hidden></canvas><canvas id="mask" hidden></canvas>
+      <i class="vf"></i><i class="vf"></i><i class="vf"></i><i class="vf"></i>
+    </div>
+  </div>
+  <div id="split" hidden><input type="range" id="divider" aria-label="So sánh trước và sau"></div>
+  <div id="job" hidden><img src="ui/may-anh.png" alt=""><span id="progressText"></span><button onclick="cancelJob()">Dừng</button></div>
+  <div id="queue" hidden></div>
+  <div id="bar" role="toolbar" aria-label="Xem ảnh"></div>
+  <div id="layerPanel" hidden><div id="layers"></div><div id="stackBar"></div><button onclick="removeLayer()">Xóa lớp này</button></div>
+</main>
+<section id="panel"><div id="subs"></div><h2 id="heading"></h2><div id="tools" class="stack"></div></section>
+<footer id="film">
+  <button id="addBtn" class="round" onclick="pick.click()" title="Thêm ảnh"></button>
+  <div id="strip"></div>
+  <span id="count"></span>
+  <button id="allBtn" class="round" onclick="selectSet()" title="Chọn hết"></button>
+  <button id="cullBtn" class="round" onclick="cullBox()" title="Lọc ảnh"></button>
+  <button id="delBtn" class="round" onclick="removePhoto()" title="Bỏ ảnh này"></button>
+</footer>
+<div hidden><aside id="nav"></aside><button id="localTab"></button><button id="compare"></button><button id="fit"></button></div>
+<input hidden type="file" id="pick" multiple accept="image/jpeg,image/png,image/webp,.arw,.cr2,.cr3,.dng,.nef,.raf,.rw2,.orf,.psd">
+<input hidden type="file" id="project" accept=".synhon,.lumi">
+<dialog id="config" aria-label="Cài đặt"></dialog>
+<dialog id="saveBox" aria-label="Xuất ảnh"><div class="stack">
+  <div class="row"><h2 class="fill">Xuất</h2><button class="round x" onclick="saveBox.close()" title="Đóng"></button></div>
+  <select id="format" aria-label="Định dạng"><option>JPEG</option><option>PNG</option><option>WebP</option></select>
+  <div class="tiles"><button onclick="emit(false)">Ảnh này</button><button onclick="emit(2)">Đã chọn</button><button onclick="emit(true)">Cả bộ</button></div>
+  <div class="tiles"><button onclick="saveBox.close();psdOut(true)">Photoshop</button><button onclick="saveBox.close();psdOut()">PSD</button><button onclick="saveBox.close();pairExport()">Trước sau</button></div>
+</div></dialog>
+<dialog id="modal"></dialog>
+<div id="notice" role="status"></div>
+<script src="zip.js"></script><script src="face.js"></script><script src="weights.js"></script><script src="raw.js"></script><script src="psd.js"></script>
+<script src="icons.js"></script><script src="app.js"></script><script src="studio.js"></script><script src="vision.js"></script><script src="ai.js"></script><script src="segment.js"></script><script src="more.js"></script><script src="local.js"></script><script src="styles.js"></script>
+<script src="keep.js"></script><script src="grade.js"></script><script src="script4.js"></script><script src="queue.js"></script><script src="panel4.js"></script><script src="extras.js"></script><script src="looks4.js"></script><script src="plus4.js"></script><script src="set4.js"></script><script src="google.js"></script><script src="may.js"></script><script src="mau.js"></script><script src="synhon.js"></script><script src="phim.js"></script>
+</body>
+</html>

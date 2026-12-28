@@ -1,0 +1,45 @@
+SYNHON STUDIO
+Mở "Synhon Studio.exe". Cần Microsoft Edge. Đừng xóa hay đổi tên thư mục "Lumi Studio 3" nằm cạnh.
+
+BẮT ĐẦU
+1. Nút cài đặt (góc trên phải): dán khóa Google AI Studio đã bật thanh toán, bấm Kết nối.
+2. Thả ảnh vào, bấm Cưới, chọn phong cách, bấm Chỉnh ảnh.
+3. Xem giá, chọn Chạy ngay hoặc Qua đêm (nửa giá).
+
+7 NÚT BÊN TRÁI
+Cưới: chỉnh ảnh cưới một chạm.
+Sửa: sửa theo yêu cầu, sửa vùng tô, nâng cấp, mở rộng khung.
+Người: da, makeup, tóc, tay, váy, voan.
+Cảnh: thay nền, concept, làm sạch phông, hiệu ứng.
+Màu: Màu AI (đổi ánh sáng, màu, phông mà giữ nét ảnh gốc), chỉnh tay kiểu Lightroom, bộ màu, không khí. Ba mục sau miễn phí.
+Trên máy: bấm chọn vật, tìm theo tên, tách nền, thay nền, dọn phông, phóng nét, trả lại nét gốc, cân sáng. Miễn phí.
+Cả bộ: lọc ảnh, gu và đồng bộ màu, chọn ảnh chưa làm, tạo ảnh mới.
+Mỗi tính năng là một thẻ riêng. Bấm thẻ để mở, bấm mũi tên để quay lại.
+
+MÀU AI
+Chọn một gu, chọn màu phông nếu cần, bấm Chỉnh ảnh. Bật "Giữ nguyên nét ảnh gốc" thì chỉ lấy ánh sáng và màu từ AI.
+Chọn hiệu ứng thêm thì ảnh được AI vẽ lại, mục giữ nét tự tắt.
+Ưng một ảnh thì bấm "Lấy màu ảnh này áp cả bộ" để làm các ảnh còn lại miễn phí.
+
+KHO MODEL (Trên máy > Kho model)
+ViTMatte 104 MB: viền tóc, voan mịn. Nên tải.
+SeedVR2 3B nhẹ 3,4 GB: phóng nét chi tiết. Bản 7B 8,5 GB chỉ hợp card từ 12 GB.
+Tải bị ngắt thì bấm Tải tiếp. Tệp nằm trong thư mục "Kho model".
+
+MODEL
+Tự chọn: Nano Banana 3 cho hầu hết công việc. Có thêm khóa OpenLux thì ảnh Mặt, tóc dùng GPT Image 2.6 Sunburst.
+Chỉ có khóa OpenLux thì tất cả dùng Sunburst. Đọc ảnh bằng Gemini Flash. Đổi ở Cài đặt > Model.
+
+QUA ĐÊM
+Gửi cả bộ cho Google với nửa giá, thường xong trong 24 giờ, tối đa 48 giờ. Tắt app được.
+Hôm sau mở lại đúng dự án, dán khóa, bấm nút mặt trăng, bấm Nhận ảnh.
+
+PHÍM TẮT (giống Lightroom Classic, bấm Ctrl / để xem đủ)
+Mũi tên: đổi ảnh. \ trước sau. Y cạnh nhau. Z phóng 100%.
+P giữ, X bỏ, U bỏ dấu. Shift P hoặc Shift X: đánh dấu rồi sang ảnh sau.
+D chỉnh màu, R cắt, K cọ, Q xóa vết, O ẩn hiện vùng tô, V đen trắng, W chấm điểm trắng, Ctrl U tự động.
+Ctrl Shift C / V: chép, dán màu. Ctrl Shift S: đồng bộ màu ảnh đã chọn.
+Ctrl Shift E xuất. Ctrl E mở Photoshop. Ctrl Enter chạy công cụ đang mở.
+Giữ Space xem ảnh gốc. [ và ] đổi cỡ cọ. Alt để tẩy vùng tô.
+
+Dự án cũ .lumi mở được bằng nút Dự án > Mở tệp.

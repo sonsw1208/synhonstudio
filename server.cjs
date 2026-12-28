@@ -1,0 +1,329 @@
+"use strict";
+const http = require("node:http"),
+  fs = require("node:fs"),
+  path = require("node:path"),
+  crypto = require("node:crypto"),
+  cp = require("node:child_process");
+const prefix = "/" + crypto.randomUUID() + "/",
+  dir = path.join(__dirname, "Du an"),
+  assets = new Set([
+    "synhon.css", "icons.js", "google.js", "may.js", "mau.js", "phim.js", "synhon.js", "fx-worker.js", "keep.js", "grade.js", "script4.js", "queue.js", "panel4.js", "extras.js", "looks4.js", "plus4.js", "set4.js",
+    "styles.css",
+    "styles.js",
+    "local.js",
+    "models/mesh.task",
+    "models/hand.task",
+    "segment.js",
+    "segment.tflite",
+    "detect.tflite",
+    "vision_bundle.mjs",
+    "vision_wasm_internal.wasm",
+    "vision_wasm_internal.js",
+    "index.html",
+    "studio.css",
+    "studio.js",
+    "more.js",
+    "ai.js",
+    "vision.js",
+    "app.js",
+    "face.js",
+    "weights.js",
+    "psd.js",
+    "zip.js",
+    "raw.js",
+  ]),
+  mime = {
+    wasm: "application/wasm",
+    mjs: "text/javascript",
+    task: "application/octet-stream",
+    tflite: "application/octet-stream",
+    js: "text/javascript",
+    html: "text/html",
+    css: "text/css",
+  };
+const { heavy } = require("./paths.cjs");
+// LUMI_API chỉ dùng để kiểm thử, chỉ nhận địa chỉ trên chính máy này
+const TEST = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.LUMI_API || "") ? process.env.LUMI_API : "";
+const GOOGLE = TEST || "https://generativelanguage.googleapis.com";
+const API = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.LUMI_API || "") ? process.env.LUMI_API : "https://api.openlux.ai";
+let last = Date.now(),
+  host;
+function photoshop() {
+  const found = [];
+  for (const d of "CDEFGH") for (const base of ["Program Files/Adobe", "App", "Apps", "Adobe", "Program Files", ""]) {
+    const root = d + ":/" + base;
+    let names = [];
+    try { names = fs.readdirSync(root); } catch { continue; }
+    for (const n of names) {
+      const m = /^Adobe Photoshop (?:CC )?(\d{4})$/.exec(n), exe = path.join(root, n, "Photoshop.exe");
+      if (m && fs.existsSync(exe)) found.push([+m[1], exe]);
+    }
+  }
+  return found.sort((a, b) => b[0] - a[0])[0]?.[1];
+}
+async function body(req, max) {
+  const a = [];
+  let n = 0;
+  for await (const v of req) { if ((n += v.length) > max) throw Error("Dữ liệu quá lớn"); a.push(v); }
+  return Buffer.concat(a);
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/, auto = path.join(dir, "Tu luu"), mine = path.join(__dirname, "Mau rieng");
+const put = (f, d) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + ".tmp", d); fs.renameSync(f + ".tmp", f); };
+const sessions = () => { try { return fs.readdirSync(auto).filter((f) => f.endsWith(".json")).map((f) => ({ f, id: f.slice(0, -5), time: fs.statSync(path.join(auto, f)).mtimeMs })).sort((a, b) => b.time - a.time); } catch { return []; } };
+// Giữ 3 phiên gần nhất, dọn các lớp không còn phiên nào dùng
+function tidy() {
+  const all = sessions(), used = new Set();
+  for (const s of all.slice(3)) fs.rmSync(path.join(auto, s.f), { force: true });
+  for (const s of all.slice(0, 3)) for (const p of JSON.parse(fs.readFileSync(path.join(auto, s.f))).photos) for (const l of p.layers) used.add(l.id);
+  const b = path.join(auto, "lop");
+  for (const f of fs.existsSync(b) ? fs.readdirSync(b) : []) if (!used.has(f) && Date.now() - fs.statSync(path.join(b, f)).mtimeMs > 3600000) fs.rmSync(path.join(b, f), { force: true });
+}
+const conc = path.join(__dirname, "Concept"), conceptList = () => { try { return JSON.parse(fs.readFileSync(path.join(conc, "concept.json"))); } catch { return []; } };
+const mineList = () => { try { return JSON.parse(fs.readFileSync(path.join(mine, "mau.json"))); } catch { return []; } };
+// Cầu nối Google và Gemini qua OpenLux. Chỉ mở đúng các đường cần dùng, khóa không ghi ra tệp
+async function cloud(req, route, send) {
+  const post = req.method === "POST"; let url, m; const id = "([\\w.%-]{3,90})";
+  if (!post && route === "google/models") url = GOOGLE + "/v1beta/models?pageSize=1000";
+  else if (post && (m = new RegExp("^google/models/" + id + ":(generateContent|batchGenerateContent)$").exec(route))) url = GOOGLE + "/v1beta/models/" + m[1] + ":" + m[2];
+  else if ((m = /^google\/batches\/([\w-]{3,90})$/.exec(route)) && !post) url = GOOGLE + "/v1beta/batches/" + m[1];
+  else if (post && (m = new RegExp("^api/gemini/" + id + ":generateContent$").exec(route))) url = API + "/v1beta/models/" + m[1] + ":generateContent";
+  else return false;
+  const key = /^Bearer (\S+)$/.exec(req.headers.authorization || "")?.[1];
+  if (!key) { send(401); return true; }
+  const r = await fetch(url, { method: req.method, redirect: "error", signal: AbortSignal.timeout(355000), headers: { ...(route.startsWith("google/") ? { "x-goog-api-key": key } : { Authorization: "Bearer " + key }), ...(post ? { "Content-Type": "application/json" } : {}) }, body: post ? await body(req, 120e6) : undefined });
+  send(r.status, Buffer.from(await r.arrayBuffer())); return true;
+}
+const nightDir = path.join(__dirname, "Qua dem");
+async function more(req, route, send) {
+  const post = req.method === "POST";
+  let m;
+  if (route === "autosave") return send(200, JSON.stringify(sessions().map((s) => { try { return { id: s.id, time: s.time, count: JSON.parse(fs.readFileSync(path.join(auto, s.f))).photos.length }; } catch { return null; } }).filter(Boolean)));
+  if ((m = /^autosave\/blob\/([^/]+)$/.exec(route)) && UUID.test(m[1])) {
+    const f = path.join(auto, "lop", m[1]);
+    if (post) { put(f, await body(req, 500e6)); return send(201, "{}"); }
+    return fs.existsSync(f) ? send(200, fs.readFileSync(f), "text/plain") : send(404);
+  }
+  if ((m = /^autosave\/([^/]+)$/.exec(route)) && UUID.test(m[1])) {
+    const f = path.join(auto, m[1] + ".json");
+    if (post) { const d = await body(req, 60e6); JSON.parse(d); put(f, d); try { tidy(); } catch {} return send(201, "{}"); }
+    return fs.existsSync(f) ? send(200, fs.readFileSync(f)) : send(404);
+  }
+  if (route === "qua-dem" && !post) return send(200, JSON.stringify((fs.existsSync(nightDir) ? fs.readdirSync(nightDir) : []).filter((f) => f.endsWith(".json")).map((f) => { try { return JSON.parse(fs.readFileSync(path.join(nightDir, f))); } catch { return null; } }).filter(Boolean).sort((a, b) => b.time - a.time)));
+  if (/^qua-dem(\/xoa)?$/.test(route) && post) {
+    const d = JSON.parse(await body(req, 20e6)); if (!/^[\w-]{3,90}$/.test(d.id || "")) return send(400);
+    const f = path.join(nightDir, d.id + ".json");
+    if (route === "qua-dem") { if (!Array.isArray(d.items)) return send(400); put(f, JSON.stringify(d)); } else fs.rmSync(f, { force: true });
+    return send(200, "{}");
+  }
+  if (route === "mau" && !post) return send(200, JSON.stringify(mineList()));
+  if ((m = /^mau\/([0-9a-f-]{36})\.jpg(\?\d+)?$/.exec(route)) && UUID.test(m[1])) { const f = path.join(mine, m[1] + ".jpg"); return fs.existsSync(f) ? send(200, fs.readFileSync(f), "image/jpeg") : send(404); }
+  if (route === "mau" && post) {
+    const d = JSON.parse(await body(req, 20e6)), list = mineList(), old = list.find((x) => x.id === d.id), id = old?.id || crypto.randomUUID();
+    if (typeof d.name !== "string" || typeof d.cat !== "string" || (!old && !d.img)) return send(400);
+    if (d.img) { if (!/^data:image\/jpeg;base64,/.test(d.img)) return send(400); put(path.join(mine, id + ".jpg"), Buffer.from(d.img.split(",")[1], "base64")); }
+    const v = { id, name: d.name.slice(0, 60), cat: d.cat.slice(0, 40), prompt: String(d.prompt || "").slice(0, 4000), time: Date.now() };
+    old ? Object.assign(old, v) : list.push(v);
+    put(path.join(mine, "mau.json"), JSON.stringify(list));
+    return send(201, "{}");
+  }
+  if (route === "mau/xoa" && post) {
+    const { id } = JSON.parse(await body(req, 1000)), list = mineList();
+    if (!list.some((x) => x.id === id)) return send(404);
+    put(path.join(mine, "mau.json"), JSON.stringify(list.filter((x) => x.id !== id)));
+    fs.rmSync(path.join(mine, id + ".jpg"), { force: true });
+    return send(200, "{}");
+  }
+  if (route === "concept" && !post) return send(200, JSON.stringify(conceptList()));
+  if ((m = /^concept\/([0-9a-f-]{36})-([0-9a-f]{8})\.jpg(\?\d+)?$/.exec(route)) && UUID.test(m[1])) { const f = path.join(conc, m[1] + "-" + m[2] + ".jpg"); return fs.existsSync(f) ? send(200, fs.readFileSync(f), "image/jpeg") : send(404); }
+  if (route === "concept" && post) {
+    const d = JSON.parse(await body(req, 60e6)), list = conceptList(), old = list.find((x) => x.id === d.id), id = old?.id || crypto.randomUUID(), keys = [];
+    if (typeof d.name !== "string" || !Array.isArray(d.imgs) || !d.imgs.length || d.imgs.length > 6) return send(400);
+    for (const v of d.imgs) {
+      if (old?.keys.includes(v)) { keys.push(v); continue; }
+      if (typeof v !== "string" || !/^data:image\/jpeg;base64,/.test(v)) return send(400);
+      const k = crypto.randomBytes(4).toString("hex"); put(path.join(conc, id + "-" + k + ".jpg"), Buffer.from(v.split(",")[1], "base64")); keys.push(k);
+    }
+    for (const k of old?.keys || []) if (!keys.includes(k)) fs.rmSync(path.join(conc, id + "-" + k + ".jpg"), { force: true });
+    const v = { id, name: d.name.slice(0, 60), prompt: String(d.prompt || "").slice(0, 4000), keys, time: Date.now() };
+    old ? Object.assign(old, v) : list.push(v);
+    put(path.join(conc, "concept.json"), JSON.stringify(list)); return send(201, "{}");
+  }
+  if (route === "concept/xoa" && post) {
+    const { id } = JSON.parse(await body(req, 1000)), list = conceptList(), c = list.find((x) => x.id === id);
+    if (!c) return send(404);
+    put(path.join(conc, "concept.json"), JSON.stringify(list.filter((x) => x !== c)));
+    for (const k of c.keys) fs.rmSync(path.join(conc, id + "-" + k + ".jpg"), { force: true });
+    return send(200, "{}");
+  }
+  if (/^projects\//.test(route) && post) {
+    const d = JSON.parse(await body(req, 5000));
+    if (!/^\d+-[a-f0-9]+\.lumi$/.test(d.id || "") || !fs.existsSync(path.join(dir, d.id))) return send(404);
+    if (route === "projects/xoa") { const t = path.join(dir, "Da xoa"); fs.mkdirSync(t, { recursive: true }); fs.renameSync(path.join(dir, d.id), path.join(t, d.id)); return send(200, "{}"); }
+    if (typeof d.name !== "string" || !d.name.trim()) return send(400);
+    const to = path.join(dir, d.id.split("-")[0] + "-" + Buffer.from(d.name.trim().slice(0, 32)).toString("hex") + ".lumi");
+    if (to !== path.join(dir, d.id)) { if (fs.existsSync(to)) return send(409); fs.renameSync(path.join(dir, d.id), to); }
+    return send(200, "{}");
+  }
+  if ((m = /^photoshop\/(Synhon-\d+\.psd)(\/file)?$/.exec(route)) && !post) {
+    const f = path.join(dir, m[1]);
+    if (!fs.existsSync(f)) return send(404);
+    return m[2] ? send(200, fs.readFileSync(f), "application/octet-stream") : send(200, JSON.stringify({ time: fs.statSync(f).mtimeMs }));
+  }
+  send(404);
+}
+const server = http.createServer(async (req, res) => {
+  const send = (s, v = "", type = "application/json") => {
+    if (!res.destroyed) {
+      res.writeHead(s, {
+        "Content-Type": type,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy":
+          "default-src 'self'; worker-src 'self' blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+      });
+      res.end(v);
+    }
+  };
+  if (
+    req.headers.host !== host ||
+    !req.url.startsWith(prefix) ||
+    (req.method === "POST" && req.headers.origin !== "http://" + host) ||
+    req.headers["sec-fetch-site"] === "cross-site"
+  )
+    return send(403);
+  let route = req.url.slice(prefix.length) || "index.html";
+  last = Date.now();
+  try {
+    if ((/^(autosave|mau|concept|qua-dem)(\/|$)/.test(route) || /^projects\/(doi-ten|xoa)$/.test(route)) || route.startsWith("photoshop/")) return await more(req, route, send);
+    if (route.startsWith("advanced/"))
+      return await require("./advanced.cjs")(req, res, route, send);
+    if (/^kho(\/|$)/.test(route)) return await require("./kho.cjs").route(req, route, send);
+    if (route.startsWith("engine/"))
+      return await require("./engine.cjs")(req, res, route, send);
+    if (/^ui\/[\w-]+\.(png|woff2)$/.test(route)) return send(200, fs.readFileSync(path.join(__dirname, route)), route.endsWith("png") ? "image/png" : "font/woff2");
+    if (await cloud(req, route, send)) return;
+    if (/^looks\/[a-z0-9]+\.jpg$/.test(route))
+      return send(
+        200,
+        fs.readFileSync(heavy(route)),
+        "image/jpeg",
+      );
+    if (assets.has(route))
+      return send(
+        200,
+        fs.readFileSync(path.join(__dirname, route)),
+        mime[route.split(".").pop()] +
+          (/\.(wasm|tflite)$/.test(route) ? "" : "; charset=utf-8"),
+      );
+    if (route === "ping") return send(204);
+    if (
+      (route === "api/models" && req.method === "GET") ||
+      (["api/images/edits", "api/images/generations", "api/chat/completions"].includes(route) &&
+        req.method === "POST")
+    ) {
+      let auth = req.headers.authorization;
+      if (!auth?.startsWith("Bearer ")) return send(401);
+      let opt = {
+        headers: { Authorization: auth },
+        method: req.method,
+        redirect: "error",
+        signal: AbortSignal.timeout(355000),
+      };
+      if (req.method === "POST") {
+        opt.headers["Content-Type"] = req.headers["content-type"];
+        opt.headers["Content-Length"] = req.headers["content-length"];
+        opt.body = req;
+        opt.duplex = "half";
+      }
+      let r = await fetch(API + "/v1/" + route.slice(4), opt);
+      return send(r.status, Buffer.from(await r.arrayBuffer()));
+    }
+    if (route === "settings") {
+      let f = path.join(dir, "presets.json");
+      if (req.method === "POST") {
+        let arr = [],
+          size = 0;
+        for await (let v of req) {
+          size += v.length;
+          if (size > 2000000) return send(413);
+          arr.push(v);
+        }
+        let data = JSON.parse(Buffer.concat(arr));
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(f, JSON.stringify(data));
+        return send(200, "{}");
+      }
+      return send(200, fs.existsSync(f) ? fs.readFileSync(f) : "{}");
+    }
+    if (route === "projects" && req.method === "GET") {
+      let arr = [];
+      if (fs.existsSync(dir))
+        for (let f of fs.readdirSync(dir).sort().reverse())
+          if (/^\d+-[a-f0-9]+\.lumi$/.test(f))
+            arr.push({
+              id: f, title: Buffer.from(f.split("-")[1].split(".")[0], "hex").toString(), time: +f.split("-")[0], size: fs.statSync(path.join(dir, f)).size,
+              name:
+                Buffer.from(f.split("-")[1].split(".")[0], "hex").toString() +
+                " · " +
+                new Date(+f.split("-")[0]).toLocaleString("vi"),
+            });
+      return send(200, JSON.stringify(arr));
+    }
+    if (/^projects\/\d+-[a-f0-9]+\.lumi$/.test(route))
+      return send(200, fs.readFileSync(path.join(dir, path.basename(route))));
+    if (req.method === "POST" && ["projects", "photoshop"].includes(route)) {
+      let parts = [],
+        size = 0;
+      for await (let part of req) {
+        size += part.length;
+        if (size > 450000000) return send(413);
+        parts.push(part);
+      }
+      let data = Buffer.concat(parts);
+      fs.mkdirSync(dir, { recursive: true });
+      if (route === "projects") {
+        let name = JSON.parse(data).name;
+        if (!name || typeof name !== "string") return send(400);
+        fs.writeFileSync(
+          path.join(
+            dir,
+            Date.now() +
+              "-" +
+              Buffer.from(name.slice(0, 32)).toString("hex") +
+              ".lumi",
+          ),
+          data,
+          { flag: "wx" },
+        );
+      } else {
+        let ps = photoshop();
+        if (!ps || data.toString("ascii", 0, 4) !== "8BPS") return send(404);
+        let f = path.join(dir, "Synhon-" + Date.now() + ".psd");
+        fs.writeFileSync(f, data, { flag: "wx" });
+        cp.spawn(ps, [f], { detached: true, stdio: "ignore" }).unref();
+        return send(201, JSON.stringify({ id: path.basename(f), time: fs.statSync(f).mtimeMs }));
+      }
+      return send(201, "{}");
+    }
+    send(404);
+  } catch (e) {
+    send(502, JSON.stringify({ error: { message: "Không thể đọc tệp hoặc kết nối dịch vụ · " + String(e.cause?.code || e.name || "") } }));
+  }
+});
+server.listen(0, "127.0.0.1", () => {
+  host = "127.0.0.1:" + server.address().port;
+  let url = "http://" + host + prefix;
+  if (process.argv.includes("--test")) return console.log(url);
+  let edge = path.join(
+    process.env["ProgramFiles(x86)"],
+    "Microsoft/Edge/Application/msedge.exe",
+  );
+  cp.spawn(edge, ["--app=" + url, "--window-size=1440,940"], {
+    detached: true,
+    stdio: "ignore",
+  }).unref();
+});
+setInterval(() => {
+  if (Date.now() - last > 600000) process.exit();
+}, 30000);

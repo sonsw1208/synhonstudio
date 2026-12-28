@@ -1,0 +1,16 @@
+# Ảnh khách, dự án và cài đặt riêng: không bao giờ đưa lên GitHub
+Du an/
+Qua dem/
+Mau rieng/
+Concept/
+# Tệp nặng, lấy từ thư mục Lumi Studio 3 hoặc tải trong app
+Kho model/
+Advanced/
+runtime/
+looks/
+node_modules/
+models/*.onnx
+models/*.onnx_data
+*.part
+*.tmp
+.env*
