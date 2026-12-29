@@ -2,36 +2,6 @@
 // Synhon 4 · Dùng mẫu theo chỉ dẫn riêng, Concept, gộp yêu cầu, đổi nhanh mô hình, quản lý dự án
 pickd[5].viec ||= "da";
 FACE_JOBS.kieutoc = "Đổi kiểu tóc";
-window.useLook = async function () {
-  const a = activeLook;
-  try {
-    const file = await readLook(a), cat = a.cat, t = a.prompt || LOOK_TEXT[a.id] || "";
-    const [dest, lead, list] = cat === "Tóc" ? [5, "Đổi kiểu tóc theo ảnh mẫu, giữ nguyên gương mặt, đường chân tóc tự nhiên và trang phục.", refs]
-      : cat === "Váy cưới" ? [6, "Thay váy theo ảnh mẫu, vừa với dáng người trong ảnh, giữ khuôn mặt, tay, tóc và nền.", refs]
-      : cat === "Voan" ? [6, "Đặt voan theo ảnh mẫu, giữ khuôn mặt, tóc và váy.", refs]
-      : cat === "Hiệu ứng" ? [11, "Thêm hiệu ứng theo ảnh mẫu, giữ người và bối cảnh.", styleRefs]
-      : DRAWN.has(a.id) ? [3, "Vẽ lại ảnh chính theo chất liệu của ảnh mẫu, giữ bố cục.", styleRefs]
-      : [SM, "", styleRefs];
-    const had = refs.length + styleRefs.length + syncRefs.length, kind = list === refs ? "refs" : "styleRefs";
-    if (mode !== dest && ![13, 14].includes(mode)) {
-      if (had && !confirm("Đổi công cụ và bỏ các ảnh mẫu đang chọn?")) return;
-      if (cat === "Tóc") pickd[5].viec = "kieutoc";
-      if (cat === "Váy cưới") pickd[6].viec = "vay";
-      if (cat === "Voan") pickd[6].viec = "voan";
-      if (dest === SM) pickd[SM].look = "mau"; go(dest);
-    } else if (cat === "Tóc" || cat === "Váy cưới" || cat === "Voan") { pickd[mode] && (pickd[mode].viec = { Tóc: "kieutoc", "Váy cưới": "vay", Voan: "voan" }[cat]); }
-    const to = kind === "refs" ? refs : styleRefs;
-    if (["Tóc", "Váy cưới", "Voan"].includes(cat)) to.length = 0; // mỗi lượt chỉ theo một kiểu
-    else if (to.length >= 3) to.pop();
-    to.push(file);
-    if (DRAWN.has(a.id)) { keep = false; keepSet.clear(); }
-    if (mode !== 14) prompts[mode] = [lead, t].filter(Boolean).join(" ");
-    libraryDialog.close(); panel();
-    msg("Đã gắn mẫu " + a.title + ". Xem lại yêu cầu rồi bấm chạy.");
-  } catch (e) { $("lookMessage").textContent = e.message; }
-};
-const selNow = window.selectLook;
-window.selectLook = function (a) { selNow(a); $("lookGuide")?.remove(); const t = a.prompt || LOOK_TEXT[a.id]; if (t) { const p = document.createElement("p"); p.id = "lookGuide"; p.textContent = t; $("lookNote").after(p); } };
 // ---- Concept ----
 let concepts = [];
 async function loadConcepts() { concepts = await fetch("concept").then((r) => r.json()).catch(() => []); }
@@ -88,7 +58,7 @@ function checkBlock() {
   b.append(tick("Gửi kèm ảnh cắt khuôn mặt", sendFace, (v) => { sendFace = v; savePrefs(); }, "AI nhìn rõ mặt thật nên vẽ giống hơn. Tối đa 4 mặt."),
     picker("Kiểm tra sau khi vẽ", [["tat", "Tắt"], ["may", "Trên máy: số mặt, độ giống, khung ảnh"], ["ai", "Trên máy và AI: thêm tay, váy, vật lạ"]], qaMode, (v) => { qaMode = v; savePrefs(); }),
     tick("Lỗi nặng thì tự chạy lại một lần", qaRetry, (v) => { qaRetry = v; savePrefs(); }, "Có thể tốn thêm một lượt vẽ"),
-    tick("AI vẽ gần quá thì thu về đúng cỡ và vẽ bù viền", fillEdge, (v) => { fillEdge = v; savePrefs(); }, "Chỉ tốn thêm một lượt vẽ ở ảnh bị phóng gần"));
+    tick("AI vẽ gần quá thì tự vẽ lại cho đúng khung", fillEdge, (v) => { fillEdge = v; savePrefs(); }, "Chỉ tốn thêm một lượt vẽ ở ảnh bị phóng gần"));
   b.insertAdjacentHTML("beforeend", "<p>Mức có AI tốn thêm một lượt đọc cho mỗi ảnh. Ảnh cần xem lại có dấu ! trên dải phim.</p>");
   return b;
 }

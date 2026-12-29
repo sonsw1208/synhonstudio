@@ -3,17 +3,53 @@ Mở "Synhon Studio.exe". Cần Microsoft Edge. Đừng xóa hay đổi tên th�
 
 BẮT ĐẦU
 1. Nút cài đặt (góc trên phải): dán khóa Google AI Studio đã bật thanh toán, bấm Kết nối.
-2. Thả ảnh vào, bấm Cưới, chọn phong cách, bấm Chỉnh ảnh.
+2. Thả ảnh vào, ở nút Sửa điền mục nào cần sửa, bỏ trống mục còn lại, bấm Chỉnh ảnh.
 3. Xem giá, chọn Chạy ngay hoặc Qua đêm (nửa giá).
 
-7 NÚT BÊN TRÁI
-Cưới: chỉnh ảnh cưới một chạm.
+3 NÚT BÊN TRÁI
 Sửa: sửa theo yêu cầu, sửa vùng tô, nâng cấp, mở rộng khung.
-Người: da, makeup, tóc, tay, váy, voan.
-Cảnh: thay nền, concept, làm sạch phông, hiệu ứng.
 Màu: Màu AI (đổi ánh sáng, màu, phông mà giữ nét ảnh gốc), chỉnh tay kiểu Lightroom, bộ màu, không khí. Ba mục sau miễn phí.
-Trên máy: bấm chọn vật, tìm theo tên, tách nền, thay nền, dọn phông, phóng nét, trả lại nét gốc, cân sáng. Miễn phí.
 Cả bộ: lọc ảnh, gu và đồng bộ màu, chọn ảnh chưa làm, tạo ảnh mới.
+
+NĂM MỤC SỬA MỘT LẦN (trong Sửa)
+Ánh sáng, Màu sắc, Da người, Trang phục, Bối cảnh. Tự ghi hoặc bấm gợi ý. Mục bỏ trống thì AI được dặn giữ như ảnh gốc.
+Điền bao nhiêu mục cũng gộp thành một lần gửi AI cho mỗi ảnh. Ý khác thì ghi ở ô Yêu cầu khác.
+Giữ nguyên nét ảnh gốc (đang bật sẵn): chỉ điền Ánh sáng, Màu sắc, Da người thì app chỉ lấy độ sáng và tông màu từ AI, da làm trên máy, nên hoa, đồ vật, áo, mặt không bị vẽ lại. Chỉ điền Trang phục thì chỉ thay phần áo váy.
+Điền Bối cảnh, makeup, tóc hoặc Yêu cầu khác thì AI phải vẽ lại cả ảnh, cần xem kỹ đồ vật nhỏ.
+
+ẢNH MẪU CHỈ ĐỂ HỌC PHONG CÁCH
+App xóa người mẫu khỏi ảnh mẫu trước khi gửi, nên AI chỉ thấy phông, ánh sáng, màu. Khi bật đổi trang phục thì chỉ xóa đầu và tóc để còn thấy bộ đồ.
+Ảnh ra sai người, sai góc đầu hoặc sai kiểu tóc thì app tự vẽ lại một lần. Vẫn sai thì giữ người thật của ảnh gốc, chỉ lấy phông mới và ghi chú lại.
+Muốn AI tạo dáng theo mẫu thì bật Chỉnh dáng.
+
+GIỮ ĐÚNG KHUNG HÌNH
+AI kéo máy lại gần thì app tự vẽ lại một lần với viền đệm quanh ảnh rồi cắt về đúng khung gốc. Ảnh sau trong cùng công cụ dùng luôn cách này nên không tốn thêm lượt.
+Vẫn sai thì app lấy phần viền từ ảnh gốc và ghi chú để bạn xem lại chỗ nối.
+
+KHOANH TRÊN ẢNH (nút vàng trong Sửa, hoặc phím B)
+Kéo chuột khoanh quanh chỗ cần thêm hoặc sửa, ghi yêu cầu, ví dụ Thêm nón lá. Khoanh được tối đa 8 chỗ, mỗi chỗ một yêu cầu, vẫn chỉ tốn một lượt vẽ cho mỗi ảnh.
+Nút hình ảnh cạnh ô chữ: kèm ảnh mẫu của đúng món đồ muốn thêm. Khoanh rộng hơn món đồ một chút thì đẹp hơn.
+Chỉ khoanh, không điền gì khác: phần ngoài vùng giữ y ảnh gốc. Có điền thêm 5 mục thì cả ảnh được chỉnh cùng lúc.
+Vùng khoanh không lưu vào dự án và không chạy qua đêm.
+
+RETOUCH DA BẰNG TAY (nút Kéo tay ở mục Da người, miễn phí)
+Kéo từng thanh hoặc chọn sẵn Nhẹ, Vừa, Kỹ rồi tinh chỉnh. Nút con mắt để tắt bật xem trước sau.
+Vân da: kéo trái mềm hơn, kéo phải rõ hơn. Xóa mụn tự động có thể làm mờ nốt ruồi nhỏ, cần giữ thì để 0 và dùng Chấm xóa từng nốt.
+Nốt ruồi đậm được giữ lại cho tới khi kéo Xóa mụn từ 85 trở lên.
+Mức kéo không đổi ảnh gốc. Chạy AI xong vẫn còn trên ảnh mới và chỉnh tiếp được.
+
+PHONG CÁCH (trong Sửa)
+Kho phong cách của riêng bạn, bấm Phong cách để mở.
+Thêm: bấm Thêm phong cách, chọn ảnh, kéo ảnh vào hoặc Ctrl V. Đặt tên, tả phông và ánh sáng, hoặc bấm AI viết mô tả từ ảnh rồi đọc lại.
+Mục: bấm Thêm mục để tạo Ảnh cưới, Kỷ yếu, Áo dài... Chọn một mục thì hiện nút đổi tên và xóa. Phong cách thêm khi đang mở mục nào thì vào mục đó, chuyển mục bằng nút sửa.
+Sửa, nhân bản, xóa: các nút tròn cạnh tên phong cách. Xóa nhầm thì bấm Hoàn tác, chỉ giữ được mẫu xóa gần nhất và mất khi tắt app.
+Dùng phong cách này: app viết sẵn yêu cầu. Trang phục khách được giữ, muốn đổi thì bật Đổi cả trang phục.
+Chỉ áp màu của mẫu: không cần AI, miễn phí, có thanh kéo mức phối.
+
+TRÊN MÁY (kéo xuống trong Sửa, miễn phí)
+Retouch da, bấm chọn vật, tìm theo tên, tách nền, thay nền, dọn phông, phóng nét, trả lại nét gốc, cân sáng, kho model.
+Thẻ có chữ GPU là dùng card đồ họa. Không đủ bộ nhớ card thì một số thẻ tự chạy bằng CPU, chậm hơn.
+
 Mỗi tính năng là một thẻ riêng. Bấm thẻ để mở, bấm mũi tên để quay lại.
 
 MÀU AI
@@ -21,28 +57,24 @@ Chọn một gu, chọn màu phông nếu cần, bấm Chỉnh ảnh. Bật "Gi�
 Chọn hiệu ứng thêm thì ảnh được AI vẽ lại, mục giữ nét tự tắt.
 Ưng một ảnh thì bấm "Lấy màu ảnh này áp cả bộ" để làm các ảnh còn lại miễn phí.
 
-KHO MODEL (Trên máy > Kho model)
+KHO MODEL (Sửa > Trên máy > Kho model)
 ViTMatte 104 MB: viền tóc, voan mịn. Nên tải.
 SeedVR2 3B nhẹ 3,4 GB: phóng nét chi tiết. Bản 7B 8,5 GB chỉ hợp card từ 12 GB.
 Tải bị ngắt thì bấm Tải tiếp. Tệp nằm trong thư mục "Kho model".
 
 MODEL
 Tự chọn: Nano Banana 3 cho hầu hết công việc. Có thêm khóa OpenLux thì ảnh Mặt, tóc dùng GPT Image 2.6 Sunburst.
-Chỉ có khóa OpenLux thì tất cả dùng Sunburst. Đọc ảnh bằng Gemini Flash. Đổi ở Cài đặt > Model.
+Chỉ có khóa OpenLux thì tất cả dùng Sunburst. Đọc ảnh bằng Gemini Flash.
+Khóa APIVN: Cài đặt > dán khóa APIVN > Kết nối. App tự chuyển Vẽ ảnh bằng sang APIVN (GPT Image 2.6 Sunburst, giá niêm yết 60đ mỗi ảnh). Đổi nơi vẽ ngay trong cửa sổ đó. Đổi ở Cài đặt > Model.
 
 QUA ĐÊM
 Gửi cả bộ cho Google với nửa giá, thường xong trong 24 giờ, tối đa 48 giờ. Tắt app được.
 Hôm sau mở lại đúng dự án, dán khóa, bấm nút mặt trăng, bấm Nhận ảnh.
 
-CHÂN DUNG STUDIO
-Mở Ảnh mẫu, chọn nhóm Chân dung studio: 11 bộ chụp có sẵn phông, ánh sáng, trang phục và dáng gợi ý.
-Nhóm Áo dài nằm ngay cạnh, cách dùng giống hệt. Nhóm này mặc định đổi sang áo dài của bộ, tắt ô Đổi cả trang phục nếu khách đã mặc áo dài.
-Bấm Dùng mẫu với AI, app mở công cụ Concept với yêu cầu viết sẵn. Trang phục khách được giữ, muốn đổi thì bật Đổi cả trang phục theo bộ này.
-Muốn thẻ là ảnh chụp thật: bấm Mở bài đã chọn, sao chép đúng ảnh số ghi trên nút, quay lại app bấm Ctrl V. Kéo thả ảnh hoặc Chọn ảnh thật từ máy cũng được. Có ảnh thật thì AI bám theo ảnh.
-App luôn giữ cỡ cảnh, vị trí và tư thế người như ảnh gốc. Muốn đổi thì tự bật Mở rộng khung, Cỡ người hoặc Chỉnh dáng. Bật Khóa người thì kiểu tóc cũng giữ nguyên, muốn đổi thì chọn kiểu ở mục Tóc của kịch bản. Nếu AI vẽ gần hơn gốc, app thu ảnh về đúng cỡ rồi vẽ bù viền, tốn thêm một lượt vẽ ở ảnh đó. Tắt ở khối Giống người và tự kiểm tra.
+GIỮ KHUNG VÀ TƯ THẾ
+App luôn giữ cỡ cảnh, vị trí và tư thế người như ảnh gốc. Muốn đổi thì tự bật Mở rộng khung, Cỡ người hoặc Chỉnh dáng. Bật Khóa người thì kiểu tóc cũng giữ nguyên, muốn đổi thì tắt Khóa người và ghi kiểu tóc vào ô yêu cầu. Nếu AI vẽ gần hơn gốc, app thu ảnh về đúng cỡ rồi vẽ bù viền, tốn thêm một lượt vẽ ở ảnh đó. Tắt ở khối Giống người và tự kiểm tra.
 
-ẢNH MẪU VÀ ẢNH GHÉP TRƯỚC SAU
-Mở ảnh đã chỉnh xong, bấm nút i trên thẻ Studio, Decor hay Lookbook, chọn Lấy ảnh đang xem làm ảnh mẫu.
+ẢNH GHÉP TRƯỚC SAU
 Ảnh ghép: nút Trước sau trong hộp Xuất, hoặc nút ảnh ghép dưới ảnh. Chọn cạnh nhau hay trên dưới, cỡ đăng mạng hay cỡ gốc.
 Số vàng trên ảnh nhỏ là số lớp kết quả. Trang đầu hiện dự án gần đây.
 
@@ -51,7 +83,7 @@ PHÍM TẮT (giống Lightroom Classic, bấm Ctrl / để xem đủ)
 Mũi tên: đổi ảnh. \ trước sau. Y cạnh nhau. Z hoặc Space: phóng 100% / vừa khung.
 Bấm vào ảnh để phóng ngay chỗ đó, kéo để dời ảnh. Ctrl + / Ctrl −, Ctrl + lăn chuột: phóng từng nấc. Ctrl 0 vừa khung, Ctrl Alt 0 cỡ thật. Đổi ảnh vẫn giữ mức phóng.
 P giữ, X bỏ, U bỏ dấu. Shift P hoặc Shift X: đánh dấu rồi sang ảnh sau.
-D chỉnh màu, R cắt, K cọ, Q xóa vết, O ẩn hiện vùng tô, V đen trắng, W chấm điểm trắng, Ctrl U tự động.
+D chỉnh màu, R cắt, B khoanh vùng, K cọ, Q xóa vết, O ẩn hiện vùng tô, V đen trắng, W chấm điểm trắng, Ctrl U tự động.
 Ctrl Shift C / V: chép, dán màu. Ctrl Shift S: đồng bộ màu ảnh đã chọn.
 Ctrl Shift E xuất. Ctrl E mở Photoshop. Ctrl Enter chạy công cụ đang mở.
 Đang cầm cọ thì giữ Space rồi kéo để dời ảnh. [ và ] đổi cỡ cọ. Alt để tẩy vùng tô.

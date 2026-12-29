@@ -36,7 +36,7 @@ async function autosave() {
   try {
     const man = { time: Date.now(), index, cover: await coverOf(photos).catch(() => ""), photos: [] };
     for (const p of [...photos]) {
-      const q = { name: p.name, pos: p.pos, tune: p.tune, grade: p.grade, reading: p.reading, qa: p.qa, flag: p.flag, layers: [] };
+      const q = { name: p.name, pos: p.pos, tune: p.tune, grade: p.grade, retouch: p.retouch, reading: p.reading, qa: p.qa, flag: p.flag, layers: [] };
       for (const l of p.layers) {
         l.id ??= crypto.randomUUID();
         const { src, ...rest } = l;
@@ -120,7 +120,7 @@ window.psdFile = async function () {
     }
     children.push(k);
   }
-  if (p.tune.some(Boolean) || gradeOn(p)) children.push({ name: "Điều chỉnh", canvas: c });
+  if (p.tune.some(Boolean) || gradeOn(p) || skinOn(p)) children.push({ name: "Điều chỉnh", canvas: c });
   return new Blob([PSD.writePsd({ width: c.width, height: c.height, canvas: c, children, imageResources: { iccProfile: ICC } })]);
 };
 // ---- Photoshop hai chiều ----
@@ -154,44 +154,11 @@ function watchPS(p, id, time) {
     } catch (e) { msg("Chưa đọc được tệp Photoshop · " + e.message); }
   }, 3000);
 }
-// ---- Mẫu của tôi ----
-async function loadMine() {
-  const a = await fetch("mau").then((r) => r.json()).catch(() => []);
-  for (let i = collection.length - 1; i >= 0; i--) if (collection[i].mine) collection.splice(i, 1);
-  for (const m of a) { collection.push({ id: m.id, cat: m.cat, title: m.name, url: "mau/" + m.id + ".jpg?" + m.time, prompt: m.prompt, mine: true }); if (!lookCategories.includes(m.cat)) lookCategories.push(m.cat); }
-  for (let i = lookCategories.length - 1; i > 0; i--) if (!collection.some((c) => c.cat === lookCategories[i])) lookCategories.splice(i, 1);
-}
-function editLook(a) {
-  libraryDialog.close();
-  popup(a ? "Sửa mẫu" : "Thêm mẫu", '<label>Tên mẫu<input id="mName" maxlength="60"></label><label>Nhóm (chọn hoặc gõ nhóm mới)<input id="mCat" list="mCats" maxlength="40"><datalist id="mCats"></datalist></label><label>Yêu cầu gửi AI khi dùng mẫu<textarea id="mPrompt" placeholder="Ví dụ: áp màu và ánh sáng của ảnh mẫu, giữ nguyên người."></textarea></label><label>Ảnh thẻ<input type="file" id="mFile" accept="image/jpeg,image/png,image/webp"></label><div class="row"><button id="mView">Dùng ảnh đang xem làm ảnh thẻ</button></div><button class="gold" id="mSave">Lưu mẫu</button>');
-  for (const c of lookCategories.slice(1)) $("mCats").append(new Option(c, c));
-  $("mName").value = a?.title || ""; $("mCat").value = a?.cat || "Mẫu của tôi"; $("mPrompt").value = a?.prompt || "";
-  let img = null;
-  $("mFile").onchange = async (e) => { const f = e.target.files[0]; if (f) img = scalePic(limit(await decode(await read(f)), 1280)).toDataURL("image/jpeg", 0.9); };
-  $("mView").onclick = () => { if (!current()) return msg("Chưa mở ảnh"); img = scalePic(limit(out, 1280)).toDataURL("image/jpeg", 0.9); $("mView").textContent = "Đã lấy ảnh đang xem"; };
-  $("mSave").onclick = async () => {
-    const name = $("mName").value.trim(), cat = $("mCat").value.trim();
-    if (!name || !cat || (!a && !img)) return alert("Cần tên, nhóm và ảnh thẻ");
-    const r = await fetch("mau", { method: "POST", body: JSON.stringify({ id: a?.id, name, cat, prompt: $("mPrompt").value.trim(), img }) });
-    if (!r.ok) return alert("Không lưu được mẫu");
-    await loadMine(); modal.close(); openLooks(cat, collection.find((c) => c.mine && c.title === name));
-  };
-}
-const openOld = window.openLooks, selOld = window.selectLook, useOld = window.useLook;
-window.openLooks = function (...a) { openOld(...a); $("lookSearch")?.after(btn("＋ Thêm mẫu", () => editLook())); };
-window.selectLook = function (a) {
-  selOld(a); $("mineTools")?.remove();
-  if (!a.mine) return;
-  const d = chipsRow(btn("Sửa mẫu", () => editLook(a)), btn("Xóa mẫu", async () => { if (confirm("Xóa mẫu " + a.title + "?")) { await fetch("mau/xoa", { method: "POST", body: JSON.stringify({ id: a.id }) }); await loadMine(); openLooks(); } }));
-  d.id = "mineTools"; $("lookNote").after(d);
-};
-window.useLook = async function () { const a = activeLook; await useOld(); if (a.prompt && !libraryDialog.open && mode !== 14 && $("promptText")) $("promptText").value = prompts[mode] = a.prompt; };
 // ---- 6K, tỉ lệ cắt ----
 const localOld = window.localPanel;
 window.localPanel = function () { localOld(); $("longSide")?.add(new Option("6K · cạnh dài 6144", "6144"), 3); $("seedSide")?.add(new Option("6K · 6144 px (nên từ 20 GB VRAM)", "6144"), 2); if ($("seedSide")) $("seedSide").value = seedSize; };
 const cropOld = window.cropStart;
 window.cropStart = function () { cropOld(); const s = $("ratio"); if (!s) return; const p = current(); decode(p.layers[0].src).then((o) => s.add(new Option("Như ảnh gốc", o.width / o.height), 1)); for (const [n, v] of [["2:3", 2 / 3], ["3:4", 0.75], ["4:3", 4 / 3]]) s.add(new Option(n, v)); };
 // ---- Khởi động ----
-loadMine();
 drawQueue();
 panel();

@@ -96,12 +96,12 @@ async function openlux(route, body, signal, ms = 360000) {
 }
 let readMode = localStorage.lumiRead || "ky";
 const READS = { tat: "Tắt", nhanh: "Nhanh", ky: "Kỹ", loi: "Tìm lỗi" };
-const READ_KEYS = { nguoi: "Người", anh_sang: "Ánh sáng", vay: "Váy và trang phục", voan: "Voan và phụ kiện", dang: "Dáng và tay", boi_canh: "Bối cảnh", loi: "Lỗi cần sửa", phuong_an: "Phương án" };
+const READ_KEYS = { nguoi: "Người", anh_sang: "Ánh sáng", vay: "Váy và trang phục", voan: "Voan và phụ kiện", dang: "Dáng và tay", boi_canh: "Bối cảnh", do_vat: "ĐỒ VẬT PHẢI CÒN ĐỦ, đúng vị trí, trừ khi yêu cầu bảo bỏ", loi: "Lỗi cần sửa", phuong_an: "Phương án" };
 const readerPrompt = (mode, want) =>
   "Bạn là giám đốc hình ảnh của một studio ảnh cưới. Hãy nhìn ảnh và ghi lại điều thấy được để người chỉnh ảnh làm theo. Chỉ tả điều có thật trong ảnh, không đoán tên hay nhận dạng người.\n" +
   { nhanh: "Viết thật ngắn, mỗi mục một câu.", ky: "Viết cụ thể: hướng và độ gắt của sáng, ám màu, phom váy, cổ, tay, eo, tùng, kiểu ren và vị trí hoa văn, chiều dài voan, vị trí từng bàn tay, đạo cụ.", loi: "Tập trung tìm lỗi: ngón tay, vải nhăn, tóc rối, rác, dây, phông nhăn, cháy sáng, ám màu, vật cắt vào người. Nêu rõ vị trí từng lỗi." }[mode] +
   (want ? "\nYêu cầu của khách: " + want : "") +
-  '\nTrả về đúng một đối tượng JSON với các khóa: nguoi, anh_sang, vay, voan, dang, boi_canh (chuỗi), loi (mảng chuỗi "vị trí: lỗi -> cách sửa"), phuong_an (chuỗi, tối đa 5 câu: cách chỉnh hợp với riêng ảnh này và phần phải giữ nguyên). Mục nào không có thì để chuỗi rỗng.';
+  '\nTrả về đúng một đối tượng JSON với các khóa: nguoi, anh_sang, vay, voan, dang, boi_canh, do_vat (chuỗi; do_vat liệt kê từng món đồ trong ảnh kèm vị trí: hoa, bánh, đồ trên bàn, đạo cụ, trang sức), loi (mảng chuỗi "vị trí: lỗi -> cách sửa"), phuong_an (chuỗi, tối đa 5 câu: cách chỉnh hợp với riêng ảnh này và phần phải giữ nguyên). Không coi hoa, bánh, đồ trên bàn hay đạo cụ là lỗi, không đề xuất bỏ chúng trừ khi khách yêu cầu. Không đề xuất đổi khung hình, góc máy hay cỡ cảnh. Mục nào không có thì để chuỗi rỗng.';
 async function askVision(prompt, images, signal) {
   const model = $("visionId").value.trim();
   if (!model) throw Error("Chọn mô hình đọc ảnh trong Cài đặt AI");
@@ -215,10 +215,10 @@ async function upTo(j, pic, side, engine, stage) {
   if (/^seed/.test(engine)) { stage("Upscale SeedVR2"); return withEngine(j, () => advancedImage(engine, pic, [2048, 4096, 6144, 8192].find((k) => k >= side) || 8192, seedOffload)); }
   return pic;
 }
-const GUARD = "Giữ đúng nhận dạng từng người: nét mặt, tỉ lệ khuôn mặt, nốt ruồi, tuổi, số người và vị trí trái phải. Phần không được nhắc tới thì giữ như ảnh gốc. Không thêm chữ, logo hay viền.";
+const GUARD = "Giữ đúng nhận dạng từng người: nét mặt, tỉ lệ khuôn mặt, nốt ruồi, tuổi, số người và vị trí trái phải. Phần không được nhắc tới thì giữ như ảnh gốc. Mọi đồ vật và đạo cụ đang có (hoa, bánh, đồ trên bàn, vật cầm tay) phải còn đủ, đúng chỗ, trừ khi yêu cầu nói rõ là bỏ. Không thêm chữ, logo hay viền.";
 function buildPrompt(o, reading) {
   if (o.raw) return o.want;
-  return ["Chỉnh ảnh đầu tiên.", o.want && "YÊU CẦU:\n" + o.want, o.rules && "THIẾT LẬP:\n" + o.rules, reading && "GHI CHÚ TỪ BƯỚC ĐỌC ẢNH (dùng để giữ đúng chi tiết và sửa lỗi, yêu cầu ở trên được ưu tiên):\n" + reading, o.refNote, GUARD].filter(Boolean).join("\n\n");
+  return [freeShot(o) || o.mask ? "Chỉnh ảnh đầu tiên." : "Chỉnh ảnh đầu tiên và trả về đúng khung hình đó: bốn mép ảnh cắt đúng chỗ cũ, người giữ đúng cỡ và vị trí, khoảng trống trên đầu và hai bên giữ nguyên.", o.want && "YÊU CẦU:\n" + o.want, o.rules && "THIẾT LẬP:\n" + o.rules, reading && "GHI CHÚ TỪ BƯỚC ĐỌC ẢNH (dùng để giữ đúng chi tiết và sửa lỗi, yêu cầu ở trên được ưu tiên):\n" + reading, o.refNote, GUARD].filter(Boolean).join("\n\n");
 }
 function padTo(c, pad, ratio) {
   let W = c.width * (1 + 2 * pad), H = c.height * (1 + 2 * pad);
@@ -249,7 +249,7 @@ async function matteOf(j, c, stage) {
   return segment(c, "person");
 }
 // Kéo ảnh AI về đúng vị trí và màu của ảnh gốc trước khi ghép riêng một phần
-async function settle(over, src, kind) {
+async function settle(over, src, kind, loops) {
   const W = src.width, H = src.height;
   try {
     const F = await flowOf(over, src); let P = [];
@@ -266,7 +266,8 @@ async function settle(over, src, kind) {
   } catch {}
   // Cân màu theo phần không đổi: loại vùng đang thay ở cả hai ảnh
   const k = 320 / Math.max(W, H), w = Math.round(W * k), h = Math.round(H * k), A = pixels(stretch(src, w, h)), B = pixels(stretch(over, w, h)), skip = new Uint8Array(w * h);
-  for (const c of [src, over]) for (const z of kind === "toc" ? ["hair"] : ["outfit", "hair"]) try { alphaOf(blurMask(stretch(await segment(c, z), w, h), 3)).forEach((v, i) => { if (v > 20) skip[i] = 1; }); } catch {}
+  if (loops) { const z = make(w, h), g = ctx(z); g.fillStyle = g.strokeStyle = "#f00"; for (const q of loops) { const b = loopBox({ pts: q }); g.lineWidth = Math.max((b[2] - b[0]) * w, (b[3] - b[1]) * h) * 0.7; fillPoly(g, q.map(([x, y]) => [x * w, y * h])); g.stroke(); } alphaOf(z).forEach((v, i) => { if (v > 20) skip[i] = 1; }); }
+  else for (const c of [src, over]) for (const z of kind === "toc" ? ["hair"] : ["outfit", "hair"]) try { alphaOf(blurMask(stretch(await segment(c, z), w, h), 3)).forEach((v, i) => { if (v > 20) skip[i] = 1; }); } catch {}
   const lut = [0, 1, 2].map((c) => {
     const p = []; for (let i = 0; i < w * h; i++) if (!skip[i] && A[4 * i + c] > 4 && A[4 * i + c] < 250 && B[4 * i + c] > 4 && B[4 * i + c] < 250) p.push([B[4 * i + c], A[4 * i + c]]);
     const t = new Float32Array(256).map((_, i) => i); if (p.length < 400) return t;
@@ -333,6 +334,10 @@ async function inspect(p, src, over, o, j, stage) {
   } catch (e) { if (j.signal.aborted) throw e; list.push("AI chưa kiểm tra được: " + e.message.slice(0, 80)); }
   return { list, bad };
 }
+async function faceFrom(orig, src) {
+  try { const a = asCanvas(orig), A = await meshAll(a), B = await meshAll(src); if (A.length && A.length === B.length && pairFaces(A, B, src.width / a.width, src.height / a.height).every(([x, y]) => dot(faceChip(a, x), faceChip(src, y)) > 0.82)) return src; } catch {}
+  return orig;
+}
 async function finishImage(j, stage, p, src, pic, o) {
   // src: ảnh nguồn ở cỡ xuất gốc, pic: ảnh AI. Trả về ảnh AI ở cỡ xuất đã ghép chi tiết gốc
   const long = Math.max(src.width, src.height), side = Math.min(8192, o.finish || long), k = side / long, notes = [];
@@ -344,8 +349,8 @@ async function finishImage(j, stage, p, src, pic, o) {
     if (!same) notes.push("Khung ảnh đã đổi nên không giữ chi tiết gốc");
     else { const r = await keepDetails(res, orig, o.keepZones, { light: o.light, force: o.force, custom: o.keepMask, strength: o.keepStrength, stage }); notes.push(...r.notes); }
   }
-  if (o.face) { stage("Ghép mặt gốc"); const r = await restoreFaces(res, orig, { zone: o.zone, light: o.light, force: o.force }); notes.push(...r.notes); }
-  if (same && !o.mask && !o.raw) { stage("Làm sạch viền tóc"); try { await cleanHair(res, orig); } catch (e) { notes.push("Chưa làm sạch viền tóc: " + e.message); } }
+  if (o.face) { stage("Ghép mặt gốc"); const r = await restoreFaces(res, await faceFrom(orig, src), { zone: o.zone, light: o.light, force: o.force }); notes.push(...r.notes); }
+  if (same && !o.mask && !o.raw && !o.loops) { stage("Làm sạch viền tóc"); try { await cleanHair(res, orig); } catch (e) { notes.push("Chưa làm sạch viền tóc: " + e.message); } }
   return [res, notes];
 }
 async function editJob(j, stage, p, o) {
@@ -359,7 +364,7 @@ async function editJob(j, stage, p, o) {
     stage("Cắt ảnh khuôn mặt"); const f = o.faces || (await faceCrops(p));
     if (f.length) { o = { ...o, faces: f }; q.samples = [...o.samples, ...f]; q.prompt += "\n\n" + f.length + " ảnh cuối cùng là ảnh cắt gương mặt thật của người trong ảnh chính, từ trái sang phải. Chỉ dùng để giữ đúng nhận dạng, không đổi bố cục và không chèn các ảnh này vào kết quả."; }
   } catch {}
-  if (!m && o.samples.length && !o.ready) { stage("Căn cỡ ảnh mẫu"); const s = await fitSamples(o.samples, src, o); if (s.some((x, i) => x !== o.samples[i])) { q.samples = [...s, ...q.samples.slice(o.samples.length)]; q.prompt += PADNOTE; } }
+  if (!m && o.samples.length && !o.ready) { stage("Che người mẫu trong ảnh mẫu"); await prepSamples(o, src, q); }
   p.lastPrompt = q.prompt;
   if (o.pad || o.ratio) { [src, m] = padTo(src, o.pad || 0, o.ratio); framed = true; }
   if (o.auto) { stage("Khoanh vùng tự động"); m = await autoMask(o.auto, src); }
@@ -383,12 +388,9 @@ async function editJob(j, stage, p, o) {
     if (o.face) { stage("Ghép mặt gốc"); notes = (await restoreFaces(over, await decode(p.layers[0].src), o)).notes; }
   } else {
     stage("2 · AI chỉnh ảnh");
-    let pic = await paintAI(src, q, j.signal, o.softOnly ? null : m);
-    if (pic.gap && fillEdge) try {
-      stage("AI vẽ gần hơn gốc, đang vẽ bù viền"); const z = await fillShot(pic.gap, q, j.signal);
-      if (lockHair(o) && (await hairMatch(src, z)) < HAIR_MIN) z.shot = "AI đổi kiểu tóc so với ảnh gốc, nên chạy lại";
-      pic = z;
-    } catch (e) { if (j.signal.aborted) throw e; pic.shot += " (vẽ bù viền lỗi: " + e.message.slice(0, 80) + ")"; }
+    const lock = !m && !o.raw && !freeShot(o), pic = lock ? await paintTrue(src, q, o, j, stage) : await paintAI(src, q, j.signal, o.softOnly ? null : m);
+    if (pic.ring) j.ring = true;
+    if (pic.who) j.who = true;
     stage("3 · Hoàn thiện");
     if (pic.reframed || pic.shot) o = { ...o, reframed: pic.reframed, shot: pic.shot };
     [over, notes] = await finishImage(j, stage, p, src, pic, { ...o, framed });
@@ -396,6 +398,7 @@ async function editJob(j, stage, p, o) {
   }
   if (over.width !== src.width) src = stretch(src, over.width, over.height);
   if (o.only) { stage("Căn vị trí và màu"); over = await settle(over, src, o.only); stage("Ghép riêng phần đã đổi"); m = await onlyZone(o.only, src, over, o, j, stage); }
+  if (o.loops && !o.whole) { stage("Ghép vùng khoanh vào ảnh gốc"); over = await settle(over, src, "", o.loops); m = await loopZone(src, over, o.loops); }
   const c = stretch(src, src.width, src.height);
   if (m) { const g = ctx(over); g.save(); g.globalCompositeOperation = "destination-in"; g.drawImage(m, 0, 0, over.width, over.height); g.restore(); }
   ctx(c).globalAlpha = o.strength ?? 1; ctx(c).drawImage(over, 0, 0); ctx(c).globalAlpha = 1;
@@ -404,6 +407,8 @@ async function editJob(j, stage, p, o) {
   if (j.signal.aborted) throw Error("Đã dừng");
   const qa = await inspect(p, src, c, o, j, stage);
   if (qa.bad && qaRetry && !j.retried) { j.retried = true; over.width = c.width = 1; msg(p.name + ": " + qa.list[0] + ". Đang chạy lại một lần."); return editJob(j, stage, p, { ...o, fix: qa.list.join("; ") }); }
+  if (j.who) { qa.list.push("AI vẽ sai người hai lần, app đã giữ người thật của ảnh gốc và chỉ lấy phông mới. Trang phục chưa đổi"); j.who = false; }
+  if (j.ring) { qa.list.push("AI vẽ gần hơn ảnh gốc, app đã giữ đúng khung và lấy phần viền từ ảnh gốc. Xem lại chỗ nối quanh mép"); j.ring = false; }
   p.qa = qa.list.length ? qa : undefined; j.warn = qa.bad;
   await addLayer(p, o.title, c, m);
   if (notes.length) msg(p.name + ": " + notes.join(" · "));

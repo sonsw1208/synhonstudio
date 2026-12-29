@@ -23,9 +23,9 @@ const blockIn = window.toolBlock;
 window.toolBlock = function () {
   if (mode !== SM) return blockIn();
   const o = pickd[SM], g = document.createElement("div"); g.className = "looks15 stay";
-  for (const [k, [n, art]] of Object.entries(LOOKS)) { const b = btn("", () => { o.look = k; if (k === "mau" && !styleRefs.length) openLooks("Ảnh cưới"); else panel(); }, o.look === k); b.innerHTML = "<i></i><span></span>"; b.children[0].style.background = art; b.children[1].textContent = n; b.setAttribute("aria-pressed", o.look === k); g.append(b); }
+  for (const [k, [n, art]] of Object.entries(LOOKS)) { const b = btn("", () => { o.look = k; if (k === "mau" && !styleRefs.length) openLooks(); else panel(); }, o.look === k); b.innerHTML = "<i></i><span></span>"; b.children[0].style.background = art; b.children[1].textContent = n; b.setAttribute("aria-pressed", o.look === k); g.append(b); }
   const out = [g];
-  if (o.look === "mau") { const b = btn(styleRefs.length ? "Đang theo " + styleRefs.length + " ảnh mẫu · đổi" : "Chọn ảnh mẫu", () => (styleRefs.length ? openSec("mau") : openLooks("Ảnh cưới"))); b.className = "stay"; out.push(b); }
+  if (o.look === "mau") { const b = btn(styleRefs.length ? "Đang theo " + styleRefs.length + " ảnh mẫu · đổi" : "Chọn ảnh mẫu", () => (styleRefs.length ? openSec("mau") : openLooks())); b.className = "stay"; out.push(b); }
   const w = document.createElement("div"); w.className = "walls stay"; for (const [k, [n, c]] of Object.entries(WALLS)) { const b = btn("", () => { o.wall = k; panel(); }, o.wall === k); b.title = n; b.setAttribute("aria-label", n); b.setAttribute("aria-pressed", o.wall === k); if (c) b.style.setProperty("--c", c); else b.classList.add("none"); w.append(b); }
   out.push(Object.assign(document.createElement("b"), { className: "stay", textContent: "Màu phông" + (o.wall ? " · " + WALLS[o.wall][0] : "") }), w);
   const fxr = chipsRow(...Object.entries(EXTRAS).map(([k, [n]]) => chip(n, o.fx.includes(k), () => { o.fx = o.fx.includes(k) ? o.fx.filter((x) => x !== k) : [...o.fx, k]; panel(); }))); fxr.classList.add("stay");
@@ -56,16 +56,16 @@ async function alignTo(over, src) {
   } catch {}
   return z;
 }
-async function lightOnto(base, pic) {
+async function lightOnto(base, pic, loose, safe) {
   const long = Math.max(base.width, base.height), k = Math.min(1, 1152 / long), small = stretch(base, base.width * k, base.height * k), ai = await alignTo(pic, small);
-  const a = pixels(small), b = pixels(ai), d = pixels(base), r = await fx("relight", { src: a, ai: b, w: small.width, h: small.height, data: d, W: base.width, H: base.height }, [a.buffer, b.buffer, d.buffer]);
-  ctx(base).putImageData(new ImageData(r.data, base.width, base.height), 0, 0); return base;
+  const a = pixels(small), b = pixels(ai), d = pixels(base), r = await fx("relight", { src: a, ai: b, w: small.width, h: small.height, data: d, W: base.width, H: base.height, loose, safe }, [a.buffer, b.buffer, d.buffer]);
+  ctx(base).putImageData(new ImageData(r.data, base.width, base.height), 0, 0); base.same = r.same; return base;
 }
 const finishIn = window.finishImage;
 window.finishImage = async function (j, stage, p, src, pic, o) {
   if (!o.lightOnly || o.framed || pic.reframed) return finishIn(j, stage, p, src, pic, o);
   const long = Math.max(src.width, src.height), k = Math.min(8192, o.finish || long) / long; stage("3 · Áp sáng màu lên ảnh gốc");
-  return [await lightOnto(stretch(src, src.width * k, src.height * k), pic), []];
+  const c = await lightOnto(stretch(src, src.width * k, src.height * k), pic, o.title === modes[SM] && !!pickd[SM].wall, o.title === modes[3]); return [c, c.same < 0.6 ? ["AI vẽ khác ảnh gốc khá nhiều, app chỉ lấy ánh sáng và màu, mọi đồ vật giữ nguyên"] : []];
 };
 // Học phần thay đổi màu của ảnh đang xem rồi áp cho các ảnh khác, chạy trên máy
 async function spreadLook() {

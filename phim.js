@@ -19,7 +19,7 @@ function pasteTo(list, s) { if (!s) return msg("Chưa sao chép thông số màu
 const chosen = () => (selection.size ? targets() : [current()]);
 function bw() { if (!check()) return; const p = current(); remember(p); p.grade ??= newGrade(); const g = p.grade.global; p.grade.on = true; g.saturation = g.saturation <= -100 ? 0 : -100; paint(); gradePanel();}
 function resetTone() { if (!check()) return; const p = current(); remember(p); p.grade = newGrade(); p.tune = p.tune.map(() => 0); paint(); panel(); msg("Đã đặt lại màu"); }
-const sliders = () => ($("gradeBox")?.hidden ? [] : [...$("gradeBox").querySelectorAll(".gs")]);
+const sliders = () => (page === "da" && group === "may" ? [...tools.querySelectorAll(".gs")] : $("gradeBox")?.hidden ? [] : [...$("gradeBox").querySelectorAll(".gs")]);
 function slidePick(d) { if (!check()) return; if (!sliders().length) go(0); const S = sliders(); if (!S.length) return; slideAt = (slideAt + d + S.length) % S.length; S.forEach((s, i) => s.classList.toggle("sel", i === slideAt)); S[slideAt].scrollIntoView({ block: "nearest" }); }
 function slideBy(d, big) { const s = sliders()[slideAt]; if (!s) return slidePick(1); if (d) s.querySelectorAll("button")[d < 0 ? 0 : 1].dispatchEvent(new MouseEvent("click", { shiftKey: big })); else { remember(current()); s.querySelector("input").ondblclick(); } }
 const hideBars = (...c) => { const on = !c.every((x) => document.body.classList.contains(x)); c.forEach((x) => document.body.classList.toggle(x, on)); size(); setTimeout(size, 60); };
@@ -73,9 +73,9 @@ window.addEventListener("keyup", (e) => { if (e.code === "Space" && space) { e.p
 window.addEventListener("blur", () => { endSpace(false); endPan(); });
 const endPan = () => { pan = null; area.classList.remove("drag"); };
 area.addEventListener("pointerdown", (e) => {
-  if (e.button || !has() || side || !frame.contains(e.target)) return;
+  if (e.button || !has() || side || !frame.contains(e.target) || e.target.closest("#loops")) return;
   // Đang cầm cọ, chấm điểm hay kéo so sánh thì để công cụ đó làm việc, trừ khi giữ Space
-  if (!space && (e.target === mask || wbPick || area.classList.contains("picking") || !split.hidden)) return;
+  if (!space && (e.target === mask || wbPick || area.classList.contains("picking") || area.classList.contains("looping") || !split.hidden)) return;
   e.stopPropagation(); if (space) space.moved = true;
   pan = { x: e.clientX, y: e.clientY, l: area.scrollLeft, t: area.scrollTop, moved: !!space, id: e.pointerId };
   area.setPointerCapture(e.pointerId);
@@ -104,14 +104,14 @@ const KEYS = [
   ["Tab", () => hideBars("noL", "noR"), "Ẩn hai bên", "Xem"], ["Shift+Tab", () => hideBars("noL", "noR", "noF", "noT"), "Ẩn tất cả thanh", "Xem"], ["F5", () => hideBars("noT"), "", ""], ["F6", () => hideBars("noF"), "Ẩn dải ảnh", "Xem"], ["F7", () => hideBars("noL"), "", ""], ["F8", () => hideBars("noR"), "", ""],
   ["KeyP", () => flagIt("giu"), "Giữ ảnh", "Chọn ảnh"], ["KeyX", () => flagIt("bo"), "Bỏ ảnh", "Chọn ảnh"], ["KeyU", () => flagIt(), "Bỏ dấu", "Chọn ảnh"], ["Shift+KeyP", () => flagIt("giu", 1), "Giữ và sang ảnh sau", "Chọn ảnh"], ["Shift+KeyX", () => flagIt("bo", 1), "Bỏ và sang ảnh sau", "Chọn ảnh"],
   ["KeyG", () => check() && cullBox(), "Lưới lọc ảnh", "Chọn ảnh"], ["KeyE", () => { leavePair(); compareMode(false); zoomBy(0); }, "Về xem một ảnh", "Chọn ảnh"], ["Ctrl+KeyA", () => { selection = new Set(photos); renderList(); updateRun(); }, "Chọn hết", "Chọn ảnh"], ["Ctrl+KeyD", () => { selection = new Set(); renderList(); updateRun(); }, "Bỏ chọn", "Chọn ảnh"], ["Delete", () => has() && removePhoto(), "Bỏ khỏi dự án", "Chọn ảnh"], ["Ctrl+Backspace", dropRejected, "Dọn ảnh đánh dấu Bỏ", "Chọn ảnh"],
-  ["KeyD", () => check() && go(0), "Bảng chỉnh màu", "Chỉnh"], ["KeyR", () => check() && cropStart(), "Cắt ảnh", "Chỉnh"], ["KeyK", () => brushOn(false), "Cọ tô vùng", "Chỉnh"], ["KeyQ", () => brushOn(true), "Xóa vết, vật thừa", "Chỉnh"], ["KeyO", overlay, "Ẩn hiện vùng tô", "Chỉnh"], ["KeyV", bw, "Đen trắng", "Chỉnh"], ["KeyW", () => { if (!check()) return; go(0); wbPick = true; area.classList.add("picking"); gradePanel(); msg("Bấm vào chỗ đáng lẽ là trắng hoặc xám"); }, "Chấm điểm trắng", "Chỉnh"],
+  ["KeyD", () => check() && go(0), "Bảng chỉnh màu", "Chỉnh"], ["KeyR", () => check() && cropStart(), "Cắt ảnh", "Chỉnh"], ["KeyK", () => brushOn(false), "Cọ tô vùng", "Chỉnh"], ["KeyB", () => check() && loopToggle(), "Khoanh vùng, ghi yêu cầu", "Chỉnh"], ["KeyQ", () => brushOn(true), "Xóa vết, vật thừa", "Chỉnh"], ["KeyO", overlay, "Ẩn hiện vùng tô", "Chỉnh"], ["KeyV", bw, "Đen trắng", "Chỉnh"], ["KeyW", () => { if (!check()) return; go(0); wbPick = true; area.classList.add("picking"); gradePanel(); msg("Bấm vào chỗ đáng lẽ là trắng hoặc xám"); }, "Chấm điểm trắng", "Chỉnh"],
   ["Ctrl+KeyU", () => { if (!check()) return; go(0); autoTone(); }, "Tự cân sáng, màu", "Chỉnh"], ["Ctrl+Shift+KeyR", resetTone, "Đặt lại màu", "Chỉnh"],
   ["Comma*", () => slidePick(-1), "Thanh trượt trước", "Chỉnh"], ["Period*", () => slidePick(1), "Thanh trượt sau", "Chỉnh"], ["Minus*", () => slideBy(-1), "Giảm (Shift ×5)", "Chỉnh"], ["Equal*", () => slideBy(1), "Tăng (Shift ×5)", "Chỉnh"], ["Shift+Minus*", () => slideBy(-1, true), "", ""], ["Shift+Equal*", () => slideBy(1, true), "", ""], ["Semicolon", () => slideBy(0), "Về 0", "Chỉnh"],
   ["Ctrl+KeyZ*", () => backStep(-1), "Lùi", "Tệp và thao tác"], ["Ctrl+KeyY*", () => backStep(1), "Làm lại", "Tệp và thao tác"], ["Ctrl+Shift+KeyZ*", () => backStep(1), "", ""],
   ["Ctrl+Shift+KeyC", () => { if (check()) { copied = setNow(); msg("Đã chép thông số màu"); } }, "Chép thông số màu", "Tệp và thao tác"], ["Ctrl+Shift+KeyV", () => check() && pasteTo(chosen(), copied), "Dán thông số màu", "Tệp và thao tác"], ["Ctrl+Alt+KeyV", () => check() && (index ? pasteTo([current()], { grade: photos[index - 1].grade, tune: photos[index - 1].tune }) : msg("Đây là ảnh đầu tiên")), "Lấy màu của ảnh trước", "Tệp và thao tác"], ["Ctrl+Shift+KeyS", () => check() && (selection.size ? pasteTo(targets().filter((p) => p !== current()), setNow()) : msg("Chọn các ảnh cần đồng bộ trước")), "Đồng bộ màu ảnh đã chọn", "Tệp và thao tác"],
   ["Ctrl+Shift+KeyI", () => pick.click(), "Thêm ảnh", "Tệp và thao tác"], ["Ctrl+Shift+KeyE", () => check() && exportOpen(), "Xuất ảnh", "Tệp và thao tác"], ["Ctrl+KeyE", () => check() && psdOut(true), "Mở bằng Photoshop", "Tệp và thao tác"], ["Ctrl+KeyS", () => check() && saveProject(), "Lưu dự án", "Tệp và thao tác"], ["Ctrl+KeyO", () => library(), "Mở dự án", "Tệp và thao tác"], ["Ctrl+Comma", () => config.showModal(), "Cài đặt", "Tệp và thao tác"],
   ["Ctrl+Enter", () => tools.querySelector(".run")?.click(), "Chạy công cụ đang mở", "Tệp và thao tác"], ["Ctrl+Slash", () => keyBox(), "Bảng phím tắt", "Tệp và thao tác"], ["Shift+Slash", () => keyBox(), "", ""],
-  ...["cuoi", "sua", "nguoi", "canh", "mau", "may", "bo"].map((g, i) => ["Ctrl+Digit" + (i + 1), () => pickGroup(g), "", ""]),
+  ...["sua", "mau", "bo"].map((g, i) => ["Ctrl+Digit" + (i + 1), () => pickGroup(g), "", ""]),
 ];
 const ZOOMKEY = /^Ctrl\+(Alt\+|Shift\+)?(Equal|Minus|NumpadAdd|NumpadSubtract|Digit0|Numpad0)$/;
 const KEYMAP = new Map(KEYS.map((k) => [k[0].replace("*", ""), k]));
@@ -137,7 +137,7 @@ window.addEventListener("keydown", (e) => {
   k[1]();
 }, true);
 function keyBox() {
-  popup("Phím tắt", '<div id="keyList"></div><p>Bấm vào ảnh: phóng ngay chỗ đó, bấm lại để về vừa khung. Kéo ảnh để dời, đang cầm cọ thì giữ Space rồi kéo. Ctrl + lăn chuột: phóng tại con trỏ. [ và ]: cỡ cọ, thêm Shift: mềm mép. Alt khi tô: tẩy. Ctrl 1 đến 7: bảy nút bên trái. Esc: quay lại.</p>'); modal.classList.add("wide");
+  popup("Phím tắt", '<div id="keyList"></div><p>Bấm vào ảnh: phóng ngay chỗ đó, bấm lại để về vừa khung. Kéo ảnh để dời, đang cầm cọ thì giữ Space rồi kéo. Ctrl + lăn chuột: phóng tại con trỏ. [ và ]: cỡ cọ, thêm Shift: mềm mép. Alt khi tô: tẩy. Ctrl 1 đến 3: ba nút bên trái. Esc: quay lại.</p>'); modal.classList.add("wide");
   const G = {}; for (const [k, , n, g] of KEYS) if (n) (G[g] ??= []).push([k, n]);
   $("keyList").replaceChildren(...Object.entries(G).map(([g, L]) => { const d = document.createElement("section"), h = document.createElement("h3"); h.textContent = g; d.append(h, ...L.map(([k, n]) => { const r = document.createElement("div"), s = document.createElement("span"); s.textContent = n; r.append(s, ...nice(k).map((x) => Object.assign(document.createElement("kbd"), { textContent: x }))); return r; })); return d; }));
 }

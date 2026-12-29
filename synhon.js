@@ -1,16 +1,14 @@
 "use strict";
-// Synhon Studio · Giao diện: 6 nút hình, khung ngắm, mỗi công cụ chỉ hiện phần cần dùng
+// Synhon Studio · Giao diện: 3 nút hình, khung ngắm, mỗi công cụ chỉ hiện phần cần dùng
 const GROUPS = [
-  ["cuoi", "Cưới", "heart", [[10, ""]]],
   ["sua", "Sửa", "wand-sparkles", [[3, "Sửa"], [9, "Nâng cấp"], [12, "Mở rộng"], [14, "Tự do"]]],
-  ["nguoi", "Người", "user-round", [[5, "Da", "da"], [5, "Makeup", "makeup"], [5, "Tóc", "toc"], [5, "Kiểu tóc", "kieutoc"], [5, "Tay", "tay"], [6, "Váy", "vay"], [6, "Voan", "voan"], [6, "Sửa đồ", "sua"]]],
-  ["canh", "Cảnh", "mountain", [[4, "Nền"], [8, "Concept"], [7, "Phông"], [11, "Hiệu ứng"]]],
   ["mau", "Màu", "palette", [[15, "Màu AI"], [0, "Chỉnh tay"], [1, "Bộ màu"], [2, "Không khí"]]],
-  ["may", "Trên máy", "cpu", []],
   ["bo", "Cả bộ", "images", []],
 ];
 const HINT = { 3: "Bạn muốn đổi gì?", 4: "Tả nền mới…", 5: "Ghi thêm nếu cần…", 6: "Tả váy hoặc voan…", 7: "Tả phông…", 8: "Tả concept…", 9: "Để trống cũng được", 11: "Tả hiệu ứng…", 12: "Phần mở thêm có gì?", 13: "Bạn muốn gì?", 14: "Câu lệnh gửi nguyên văn…", 15: "Ghi thêm nếu cần…" };
-let group = "cuoi", sec = ""; const lastMode = {}, held = {};
+// Công cụ không còn nút riêng, chỉ mở khi chọn một Phong cách
+const STYLE = { 4: "Nền", 5: "Kiểu tóc", 6: "Trang phục", 7: "Phông", 8: "Concept", 11: "Hiệu ứng", 13: "Tự do" };
+let group = "sua", sec = ""; const lastMode = {}, held = {};
 for (const [id, n] of [["nightBtn", "moon-star"], ["openBtn", "folder-open"], ["setBtn", "settings-2"], ["addBtn", "plus"], ["allBtn", "copy-check"], ["cullBtn", "eye"], ["delBtn", "trash-2"]]) { $(id).innerHTML = ic(n); $(id).setAttribute("aria-label", $(id).title); }
 $("outBtn").innerHTML = ic("download") + "<span>Xuất</span>";
 document.querySelector("#saveBox .x").innerHTML = ic("x");
@@ -20,20 +18,20 @@ const TOOLS = [["undo-2", "Lùi (Ctrl Z)", () => backStep(-1)], ["redo-2", "Làm
 for (const t of TOOLS) { if (!t) { bar.append(document.createElement("hr")); continue; } const b = btn("", t[2]); b.innerHTML = ICONS[t[0]] ? ic(t[0]) : "<b>" + t[0] + "</b>"; b.title = t[1]; b.setAttribute("aria-label", t[1]); bar.append(b); }
 // ---- Dock ----
 for (const [id, name, icon, list] of GROUPS) { const b = btn("", () => pickGroup(id)); b.innerHTML = ic(icon) + "<span>" + name + "</span>"; b.dataset.g = id; dock.append(b); }
-function pickGroup(id) { group = id; const g = GROUPS.find((x) => x[0] === id); page = ""; pts = []; dots(); if (g[3].length) go(lastMode[id] ?? g[3][0][0]); else id === "may" ? mayPanel() : setPanel(); }
+function pickGroup(id) { group = id; const g = GROUPS.find((x) => x[0] === id); page = ""; pts = []; dots(); if (g[3].length) go(lastMode[id] ?? g[3][0][0]); else setPanel(); }
 const goNow = window.go;
-window.go = function (m) { const g = GROUPS.find((x) => x[3].some(([k]) => k === m)); if (g) group = g[0]; if (m !== mode) sec = ""; if (group !== "may") { page = ""; dots(); area.classList.remove("picking"); } return goNow(m); };
+window.go = function (m) { const g = GROUPS.find((x) => x[3].some(([k]) => k === m)); group = g ? g[0] : "sua"; if (m !== mode) sec = ""; page = ""; dots(); area.classList.remove("picking"); return goNow(m); };
 function paintDock() {
-  for (const b of dock.children) { const on = b.dataset.g === group; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
-  const g = GROUPS.find((x) => x[0] === group);
+  for (const b of dock.children) { const on = b.dataset.g === (group === "may" ? "sua" : group); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
+  const g = GROUPS.find((x) => x[0] === group) || ["", "", "", []], tabs = g[3].length > 1 && !STYLE[mode];
   subs.classList.toggle("four", g[3].length > 4 || g[0] === "mau");
-  subs.replaceChildren(...(g[3].length > 1 ? g[3].map(([m, n, v]) => btn(n, () => { if (v) { pickd[m].viec = v; sec = ""; } go(m); }, m === mode && (!v || pickd[m].viec === v))) : []));
-  heading.textContent = g[3].length > 1 ? "" : { cuoi: "Ảnh cưới", bo: "Cả bộ" }[group];
+  subs.replaceChildren(...(tabs ? g[3].map(([m, n, v]) => btn(n, () => { if (v) { pickd[m].viec = v; sec = ""; } go(m); }, m === mode && (!v || pickd[m].viec === v))) : []));
+  heading.textContent = g[3].length > 1 ? "" : { bo: "Cả bộ" }[group] || "";
 }
 function setPanel() {
   leavePair(); mask.hidden = true; tools.replaceChildren(); $("gradeBox") && ($("gradeBox").hidden = true); paintDock();
   const t = document.createElement("div"); t.className = "tiles tall"; const n = selection.size || photos.length;
-  for (const [icon, name, fn] of [["eye", "Lọc ảnh", cullBox], ["palette", "Gu và đồng bộ màu", guBox], ["copy-check", selection.size ? "Bỏ chọn " + n + " ảnh" : "Chọn cả bộ", () => { selectSet(); setPanel(); }], ["list-checks", "Chọn ảnh chưa làm", () => { selection.clear(); photos.forEach((p) => p.layers.length === 1 && selection.add(p)); renderList(); setPanel(); }], ["image-plus", "Tạo ảnh mới", generateBox], ["sparkles", "Ảnh mẫu", () => openLooks()], ["image-upscale", "Phóng nét cả bộ", () => openPage("phong")]]) { const b = btn("", fn); b.innerHTML = ic(icon) + "<span>" + name + "</span>"; t.append(b); }
+  for (const [icon, name, fn] of [["eye", "Lọc ảnh", cullBox], ["palette", "Gu và đồng bộ màu", guBox], ["copy-check", selection.size ? "Bỏ chọn " + n + " ảnh" : "Chọn cả bộ", () => { selectSet(); setPanel(); }], ["list-checks", "Chọn ảnh chưa làm", () => { selection.clear(); photos.forEach((p) => p.layers.length === 1 && selection.add(p)); renderList(); setPanel(); }], ["image-plus", "Tạo ảnh mới", generateBox], ["sparkles", "Phong cách", () => openLooks()], ["image-upscale", "Phóng nét cả bộ", () => openPage("phong")]]) { const b = btn("", fn); b.innerHTML = ic(icon) + "<span>" + name + "</span>"; t.append(b); }
   tools.append(t);
 }
 // ---- Gọn bảng công cụ: phần chính ở ngoài, phần còn lại vào Tuỳ chỉnh ----
@@ -93,7 +91,7 @@ function tidy() {
   for (const id of ["postModel", "strength", "feather", "padSize", "shape"]) { const e = $(id); if (!e) continue; if (held[id] !== undefined) e.value = held[id]; e.addEventListener("change", () => (held[id] = e.value)); e.dispatchEvent(new Event("input")); }
   const grid = document.createElement("div"); grid.className = "feats"; const secs = [];
   for (const [id, name, icon, , val] of FEATS) {
-    if (!S[id] || (mode === SM && (id === "goi" || (id === "mat" && netOn())))) { S[id]?.forEach((e) => (e.hidden = true)); continue; }
+    if (!S[id] || id === "goi" || (mode === SM && id === "mat" && netOn())) { S[id]?.forEach((e) => (e.hidden = true)); continue; }
     if (id === "lenh") { const b = feat(icon, name, "", () => S[id][0].onclick()); b.dataset.f = id; grid.append(b); S[id].forEach((e) => e.remove()); continue; }
     const box = document.createElement("div"); box.className = "sec stack"; box.dataset.s = id; box.append(backRow(name, () => openSec("")));
     for (const e of S[id]) { if (e.tagName === "DETAILS") { e.open = true; e.classList.add("flat"); if (S[id].length < 2 || id === "nguoi") e.firstChild.hidden = true; } box.append(e); }
@@ -104,7 +102,8 @@ function tidy() {
   if (many) { const n = selection.size || (mode === 10 ? photos.filter((p) => p.layers.length === 1).length : photos.length); many.textContent = manyText(n); many.title = manyTip(n); many.classList.add("many"); many.hidden = photos.length < 2 || !n; foot.append(many); }
   rest?.remove();
   if (fail) foot.append(fail);
-  tools.append(grid, ...secs, foot); if (!S[sec]) sec = ""; openSec(sec);
+  tools.append(grid, ...secs, ...(group === "sua" && !STYLE[mode] ? localCards() : []), foot);
+  if (STYLE[mode]) tools.prepend(backRow("Phong cách · " + STYLE[mode], () => go(3))); if (!S[sec]) sec = ""; openSec(sec);
 }
 const updOld = window.updateRun;
 window.updateRun = function () { updOld(); const w = $("whole") || (mode === 10 && tools.querySelector(".runbar > .many")); if (w) { const n = mode === 10 && !selection.size ? photos.filter((p) => p.layers.length === 1).length : targets().length; w.textContent = manyText(n); w.title = manyTip(n); w.hidden = photos.length < 2 || !n; } };
@@ -116,7 +115,7 @@ window.panel = function () {
   panelNow4();
   if ($("gradeBox")) $("gradeBox").hidden = mode !== 0 || !current();
   if (mode === 10) dressCards(ART);
-  const shelf = tools.querySelector(".lookShelf > button"); if (shelf) shelf.textContent = "Ảnh mẫu ›";
+  const shelf = tools.querySelector(".lookShelf > button"); if (shelf) shelf.textContent = "Phong cách ›";
   tidy(); paintDock();
 };
 // ---- Khung ngắm: khoá nét mỗi khi mở ảnh ----
@@ -134,16 +133,16 @@ for (const d of [modal, config, saveBox]) d.addEventListener("click", (e) => { i
 // ---- Cài đặt gọn ----
 (() => {
   const w = document.createElement("div"), adv = document.createElement("details"); w.className = "stack";
-  w.innerHTML = '<div class="row"><h2 class="fill">Kết nối</h2><button class="round x" title="Đóng"></button></div><label>Google AI Studio<span class="tag">nên dùng</span><i id="k1"></i></label><label>OpenLux<span class="tag soft">thêm cho ảnh cận mặt</span><i id="k2"></i></label><button class="gold big" id="connectBtn">Kết nối</button><div id="k3"></div><small>Khóa chỉ dùng trong lần mở này, không ghi ra máy.</small>';
+  w.innerHTML = '<div class="row"><h2 class="fill">Kết nối</h2><button class="round x" title="Đóng"></button></div><label>Google AI Studio<span class="tag">nên dùng</span><i id="k1"></i></label><label>OpenLux<span class="tag soft">thêm cho ảnh cận mặt</span><i id="k2"></i></label><label>APIVN<span class="tag soft">GPT Image 2.6 Sunburst</span><i id="k4"></i></label><div class="brush"><b>Vẽ ảnh bằng</b><div class="seg" id="brushSeg"></div><small id="brushNote"></small></div><button class="gold big" id="connectBtn">Kết nối</button><div id="k3"></div><small>Khóa chỉ dùng trong lần mở này, không ghi ra máy.</small>';
   const st = $("apiStatus"), parts = { modelId: $("modelId"), visionId: $("visionId"), grade: $("grade"), lm: $("loadModels"), ids: $("ids"), list: $("modelList"), qm: $("qm") };
-  w.querySelector("#k1").replaceWith($("gKey")); w.querySelector("#k2").replaceWith($("keyInput")); w.querySelector("#k3").replaceWith(st);
+  w.querySelector("#k1").replaceWith($("gKey")); w.querySelector("#k2").replaceWith($("keyInput")); w.querySelector("#k3").replaceWith(st); w.querySelector("#k4").replaceWith($("vKey"));
   adv.innerHTML = '<summary>Model</summary>'; const auto = tick("Tự chọn model", autoModel, (v) => { autoModel = v; $("qm").hidden = v; savePrefs(); showPrice(); }); auto.id = "autoTick";
   const g = document.createElement("label"); g.textContent = "Chất lượng GPT Image"; g.append(parts.grade); adv.append(auto, parts.qm, g);
   const hide = document.createElement("div"); hide.hidden = true; hide.append(parts.modelId, parts.visionId, parts.lm, parts.ids, parts.list); w.append(adv, hide);
-  config.replaceChildren(w); const x = w.querySelector(".x"); x.innerHTML = ic("x"); x.onclick = () => config.close(); $("connectBtn").onclick = connect; $("gKey").placeholder = "Dán khóa Google"; $("keyInput").placeholder = "Dán khóa OpenLux";
+  config.replaceChildren(w); const x = w.querySelector(".x"); x.innerHTML = ic("x"); x.onclick = () => config.close(); $("connectBtn").onclick = connect; $("gKey").placeholder = "Dán khóa Google"; $("keyInput").placeholder = "Dán khóa OpenLux"; $("vKey").placeholder = "Dán khóa APIVN (sk-…)"; brushRow();
 })();
 // ---- Khởi động ----
-fetch("settings").then((r) => r.json()).then((o) => { for (const [k, v] of Object.entries(o.prefs || {})) PREF[k]?.[1](v); }).catch(() => {}).finally(() => { $("autoTick").querySelector("input").checked = autoModel; $("qm").hidden = autoModel; quickModels(); if (!photos.length) { mode = 10; group = "cuoi"; } panel(); });
+fetch("settings").then((r) => r.json()).then((o) => { for (const [k, v] of Object.entries(o.prefs || {})) PREF[k]?.[1](v); }).catch(() => {}).finally(() => { $("autoTick").querySelector("input").checked = autoModel; $("qm").hidden = autoModel; quickModels(); if (!photos.length) { mode = 3; group = "sua"; } panel(); });
 loadConcepts().then(() => (mode === 4 || mode === 8) && panel());
 drawRecent(); loadCaps();
-nightCheck(); mode = 10; panel();
+nightCheck(); mode = 3; panel();

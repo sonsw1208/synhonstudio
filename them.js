@@ -2,7 +2,7 @@
 // Synhon · Ảnh mẫu Trước Sau trên thẻ ảnh cưới, trang đầu có dự án cũ, ảnh ghép Trước Sau
 const esc = (t) => Object.assign(document.createElement("i"), { textContent: t }).innerHTML;
 const post = (route, d) => fetch(route, { method: "POST", body: JSON.stringify(d) });
-const touched = (p) => p.pos > 0 || !!p.grade || p.tune.some(Boolean);
+const touched = (p) => p.pos > 0 || !!p.grade || skinOn(p) || p.tune.some(Boolean);
 const small = (im, n, q = 0.86) => { const s = limit(im, n), c = make(s.width, s.height), g = ctx(c); g.fillStyle = "white"; g.fillRect(0, 0, c.width, c.height); g.drawImage(s, 0, 0); return c.toDataURL("image/jpeg", q); };
 // ---- Thẻ ảnh cưới: cặp ảnh thật và ghi chú ----
 const NOTES = {

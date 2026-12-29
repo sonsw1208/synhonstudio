@@ -207,7 +207,10 @@ window.aiRun = function (list) {
   const regionText = local ? { yeucau: "", phucche: "Phục chế vùng được chọn: sửa lỗi giải phẫu, vải, tóc và chi tiết hỏng, khớp ánh sáng và độ nét với xung quanh.", dep: "Làm đẹp tự nhiên vùng được chọn: da đều màu còn lỗ chân lông, tóc gọn, mắt và môi rõ, không đổi nét mặt." }[regionMode] : "";
   const flip = (mode === 4 || mode === 8) && k.latmau, files = [...refs, ...styleRefs, ...syncRefs];
   const note = [refs.length && refs.length + " ảnh tham chiếu", styleRefs.length && styleRefs.length + " ảnh gu, chỉ lấy màu và ánh sáng", syncRefs.length && syncRefs.length + " ảnh đồng bộ của cùng bộ ảnh, giữ giống về: " + syncRefs.map((f) => syncNote.get(f) || "bối cảnh").join(", ")].filter(Boolean);
+  // Người mẫu trong ảnh mẫu được che trước khi gửi: "all" cả người, "dau" chỉ đầu tóc vì còn cần xem trang phục
+  const hideRef = freePose({ rules: toolRules() }) || mode === 5 || mode === 13 || (mode === 6 && k.viec === "voan") || ((mode === 4 || mode === 8) && k.voan) ? "" : mode === 3 || mode === 6 || ((mode === 4 || mode === 8) && (k.trangphuc || k.tone === "Theo ảnh mẫu")) || (mode === 9 && k.tp) ? "dau" : "all";
   const o = {
+    hide: [...refs.map(() => hideRef), ...styleRefs.map(() => "all"), ...syncRefs.map(() => "")],
     title: modes[mode], raw, want: raw ? prompts[14] : [regionText, regionMode === "yeucau" || !local ? prompts[mode] : ""].filter(Boolean).join("\n"),
     rules: [toolRules(), scenarioRules()].filter(Boolean).join("\n"),
     refNote: note.length ? "Các ảnh sau ảnh chính theo thứ tự: " + note.join("; ") + ". Không chép người, chữ hay logo từ các ảnh này." : "",
@@ -215,9 +218,9 @@ window.aiRun = function (list) {
     pad: mode === 12 ? +$("padSize").value : 0, ratio: mode === 3 || mode === 13 ? +frameRatio : 0,
     mask: local ? softened(+$("feather").value) : null, spot: local ? zoneKey() : null, clean: !raw && autoClean, split: local && splitZones,
     auto: local ? "" : mode === 5 ? (k.viec === "da" ? k.vungda : k.viec === "makeup" ? "mat" : k.viec === "toc" ? "toc" : "") : "",
-    only: local ? "" : mode === 6 && k.viec === "vay" && k.chi ? "vay" : mode === 6 && k.viec === "voan" && k.chivoan ? "voan" : mode === 5 && k.viec === "kieutoc" ? "toc" : "", oldVeil: !!k.voancu,
+    only: local ? "" : mode === 6 && k.viec === "vay" && k.chi ? "vay" : mode === 6 && k.viec === "voan" && k.chivoan ? "voan" : mode === 5 && k.viec === "kieutoc" ? "toc" : mode === 3 && fiveDress() ? "vay" : "", oldVeil: !!k.voancu,
     softOnly: mode === 5 && !local, strength: +$("strength").value / 100, finish: +finish, engine: $("postModel")?.value || "",
-    lightOnly: mode === SM && netOn() && !local, face: mode === SM ? !netOn() : keep, zone: faceZone, light: faceLight, force: faceForce, keepZones: [...keepSet], keepMask: marked ? blurMask(scalePic(mask), 3) : null,
+    lightOnly: ((mode === SM && netOn()) || (mode === 3 && fiveNet())) && !local, face: mode === SM ? !netOn() : keep && !(mode === 3 && fiveNet()), zone: faceZone, light: faceLight, force: faceForce, keepZones: [...keepSet], keepMask: marked ? blurMask(scalePic(mask), 3) : null,
   };
   if (!askCost(list.length, 1, willRead(list, o), files.length)) return;
   const prep = (async () => { for (const f of files) { let c = limit(await decode(await read(f)), 1536); if (flip && refs.includes(f)) { const z = make(c.width, c.height), g = ctx(z); g.translate(z.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); c = z; } o.samples.push(await toBlob(c, "image/jpeg")); } })();

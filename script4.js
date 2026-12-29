@@ -38,7 +38,7 @@ const READY = {
 };
 const picked = () => Object.entries(choices).filter(([k, v]) => v && RULES[k]?.some(([n]) => n === v) && !(/^Phóng sự/.test(choices["Thể loại"] || "") && POSE_GROUPS.includes(k)));
 window.scenarioText = () => picked().map(([k, v]) => k + ": " + v).join(", ") || "Chưa chọn";
-const scenarioRules = () => picked().map(([k, v]) => "- " + k + ": " + RULES[k].find(([n]) => n === v)[1] + ".").join("\n");
+const scenarioRules = () => ""; // Kịch bản đã bỏ khỏi giao diện nên không chèn lựa chọn cũ vào câu lệnh
 let openGroup = "Thể loại";
 window.scriptsBox = function () {
   popup("Kịch bản chỉnh ảnh", '<h3>Thiết lập sẵn</h3><div id="readyRow" class="chips"></div><h3>Thiết lập của tôi</h3><div id="mineRow" class="chips"></div><div id="scnList"></div><div class="row"><button id="scnReset">Đặt lại</button><button id="scnSave">Lưu thành thiết lập</button><button class="gold" id="scnUse">Dùng kịch bản</button></div>');

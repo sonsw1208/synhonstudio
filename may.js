@@ -60,7 +60,7 @@ window.setMask = function (m, invert) {
 };
 function dots() { frame.querySelectorAll(".pt").forEach((e) => e.remove()); if (page === "chon") for (const [x, y, on] of pts) { const i = document.createElement("i"); i.className = "pt" + (on ? "" : " bo"); i.style.left = x * 100 + "%"; i.style.top = y * 100 + "%"; frame.append(i); } }
 frame.addEventListener("pointerdown", (e) => {
-  if (page !== "chon" || group !== "may" || e.button || busy) { if (group === "may") e.stopPropagation(); return; }
+  if (page !== "chon" || group !== "may" || e.button || busy) { if (group === "may" && page !== "da") e.stopPropagation(); return; }
   e.stopPropagation(); e.preventDefault(); const r = frame.getBoundingClientRect();
   pts.push([(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, addPoint && !e.altKey ? 1 : 0].map((v) => Math.min(1, Math.max(0, v)))); dots(); pickRun();
 }, true);
@@ -146,14 +146,25 @@ function khoDraw(box) {
   const have = [["SAM 3.1", ADV.sam31], ["SAM 2.1 Tiny", 1], ["BiRefNet Lite", 1], ["Real-ESRGAN", 1], ["SeedVR2 3B gốc", ADV.seed3], ["SeedVR2 7B gốc", ADV.seed7], ["MediaPipe mặt, tay", 1]].filter((x) => x[1]).map((x) => x[0]);
   box.append(TIP("Đã có sẵn: " + have.join(", ") + "."));
 }
+// Công cụ nào chạy bằng card đồ họa trên máy này. BiRefNet cần khoảng 8 GB trống nên card nhỏ sẽ chạy bằng CPU
+const GPU_NOTE = { chon: "Dùng GPU khi card còn trống khoảng 1,2 GB, không đủ thì chạy bằng CPU", ten: "Dùng GPU NVIDIA, thiếu bộ nhớ thì chuyển sang CPU và chậm hơn", phong: "Real-ESRGAN và SeedVR2 dùng GPU. Phóng thường thì không", tach: "", thay: "", don: "" };
+const usesGpu = (id) => ["chon", "ten", "phong"].includes(id) || (["tach", "thay", "don"].includes(id) && GPU.total > 10000);
+const gpuTag = (id) => { const t = Object.assign(document.createElement("em"), { className: "gpu", textContent: "GPU" }); t.title = GPU_NOTE[id] || "Dùng GPU trên máy này"; return t; };
+function localCards() {
+  const h = document.createElement("div"), t = document.createElement("div"); h.className = "lh"; h.append(Object.assign(document.createElement("b"), { textContent: "Trên máy" }), Object.assign(document.createElement("small"), { textContent: "Miễn phí, không cần khóa" })); t.className = "feats local";
+  for (const [id, n, i] of PAGES) { const b = feat(i, n, "", () => openPage(id)); if (usesGpu(id)) b.append(gpuTag(id)); t.append(b); }
+  return [h, t];
+}
+// Rời trang công cụ, về lại cột tính năng
+function closePage() { if (page === "chon" || page === "ten") clearMask(); page = ""; pts = []; dots(); mask.hidden = true; area.classList.remove("picking"); if ([3, 9, 12, 14].includes(mode)) { group = "sua"; panel(); } else go(3); }
 function openPage(id) { page = id; group = "may"; pts = []; dots(); mayPanel(); }
 function mayPanel() {
   leavePair(); tools.replaceChildren(); $("gradeBox") && ($("gradeBox").hidden = true); paintDock(); maskOn(); area.classList.toggle("picking", page === "chon");
   const P = PAGES.find((x) => x[0] === page);
-  if (!P) { const t = document.createElement("div"); t.className = "feats"; for (const [id, n, i] of PAGES) t.append(feat(i, n, "", () => openPage(id))); tools.append(t); heading.textContent = "Trên máy"; return; }
-  heading.textContent = ""; tools.append(backRow(P[1], () => { if (page === "chon" || page === "ten") clearMask(); page = ""; pts = []; dots(); mayPanel(); }), ...P[3]());
+  if (!P) return closePage();
+  heading.textContent = ""; const top = backRow(P[1], closePage); if (usesGpu(page)) top.append(gpuTag(page)); tools.append(top, ...P[3]());
 }
-window.localPanel = () => { group = "may"; mayPanel(); };
+window.localPanel = () => (page ? openPage(page) : closePage());
 window.localPanelAfter = () => {};
 Object.assign(PREF, { cutSet: [() => cutSet, (v) => v && Object.assign(cutSet, { edge: ["", "toc", "voan"].includes(v.edge) ? v.edge : "", wide: +v.wide || 2 })] });
-khoLoad().then(() => typeof panel === "function" && current() && group !== "may" && panel()); fetch("engine/status").then((r) => r.json()).then((d) => (GPU = d)).catch(() => {});
+khoLoad().then(() => typeof panel === "function" && current() && group !== "may" && panel()); fetch("engine/status").then((r) => r.json()).then((d) => { GPU = d; if (group === "sua" && !sec && !$("promptText")?.value && !busy) panel(); }).catch(() => {});

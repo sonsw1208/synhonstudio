@@ -307,7 +307,7 @@ function mergeLayers() {
   let p = current(),
     end = p.pos,
     part = p.layers.slice(1, end + 1);
-  if (part.filter((l) => !l.hidden).length + (p.tune.some(Boolean) || gradeOn(p) ? 1 : 0) < 2)
+  if (part.filter((l) => !l.hidden).length + (p.tune.some(Boolean) || gradeOn(p) || skinOn(p) ? 1 : 0) < 2)
     return msg("Cần ít nhất hai lớp đang hiện, tính đến lớp đang xem");
   run(async () => {
     let c = await full(p),
@@ -319,6 +319,7 @@ function mergeLayers() {
     p.pos = hidden.length + 1;
     p.tune = zero();
     p.grade = undefined;
+    p.retouch = undefined;
     await show(index);
     msg("Đã nhập " + (part.length - hidden.length) + " lớp thành một");
   });

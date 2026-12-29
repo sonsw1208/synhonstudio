@@ -7,7 +7,7 @@ const http = require("node:http"),
 const prefix = "/" + crypto.randomUUID() + "/",
   dir = path.join(__dirname, "Du an"),
   assets = new Set([
-    "synhon.css", "icons.js", "google.js", "may.js", "mau.js", "them.js", "chandung.js", "khung.js", "phim.js", "synhon.js", "fx-worker.js", "keep.js", "grade.js", "script4.js", "queue.js", "panel4.js", "extras.js", "looks4.js", "plus4.js", "set4.js",
+    "synhon.css", "nam.js", "apivn.js", "khoanh.js", "icons.js", "google.js", "may.js", "mau.js", "them.js", "chandung.js", "khung.js", "phim.js", "synhon.js", "fx-worker.js", "keep.js", "grade.js", "script4.js", "queue.js", "panel4.js", "extras.js", "plus4.js", "set4.js",
     "styles.css",
     "styles.js",
     "local.js",
@@ -45,6 +45,7 @@ const { heavy } = require("./paths.cjs");
 // LUMI_API chỉ dùng để kiểm thử, chỉ nhận địa chỉ trên chính máy này
 const TEST = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.LUMI_API || "") ? process.env.LUMI_API : "";
 const GOOGLE = TEST || "https://generativelanguage.googleapis.com";
+const APIVN = TEST ? TEST + "/apivn" : "https://apivn.vn";
 const API = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.LUMI_API || "") ? process.env.LUMI_API : "https://api.openlux.ai";
 let last = Date.now(),
   host;
@@ -87,11 +88,23 @@ async function cloud(req, route, send) {
   else if (post && (m = new RegExp("^google/models/" + id + ":(generateContent|batchGenerateContent)$").exec(route))) url = GOOGLE + "/v1beta/models/" + m[1] + ":" + m[2];
   else if ((m = /^google\/batches\/([\w-]{3,90})$/.exec(route)) && !post) url = GOOGLE + "/v1beta/batches/" + m[1];
   else if (post && (m = new RegExp("^api/gemini/" + id + ":generateContent$").exec(route))) url = API + "/v1beta/models/" + m[1] + ":generateContent";
+  else if (!post && route === "apivn/models") url = APIVN + "/v1/models";
+  else if (post && (m = /^apivn\/(images\/edits|images\/generations|chat\/completions)$/.exec(route))) url = APIVN + "/v1/" + m[1];
   else return false;
   const key = /^Bearer (\S+)$/.exec(req.headers.authorization || "")?.[1];
   if (!key) { send(401); return true; }
-  const r = await fetch(url, { method: req.method, redirect: "error", signal: AbortSignal.timeout(355000), headers: { ...(route.startsWith("google/") ? { "x-goog-api-key": key } : { Authorization: "Bearer " + key }), ...(post ? { "Content-Type": "application/json" } : {}) }, body: post ? await body(req, 120e6) : undefined });
-  send(r.status, Buffer.from(await r.arrayBuffer())); return true;
+  const r = await fetch(url, { method: req.method, redirect: "error", signal: AbortSignal.timeout(355000), headers: { ...(route.startsWith("google/") ? { "x-goog-api-key": key } : { Authorization: "Bearer " + key }), ...(post ? { "Content-Type": (route.startsWith("apivn/") && req.headers["content-type"]) || "application/json" } : {}) }, body: post ? await body(req, 120e6) : undefined });
+  let out = Buffer.from(await r.arrayBuffer());
+  // APIVN trả liên kết ảnh khi tạo mới: tải về ngay vì liên kết có hạn
+  if (r.ok && route.startsWith("apivn/images/")) try {
+    const d = JSON.parse(out), p = d.data?.[0];
+    if (p?.url && !p.b64_json) {
+      const u = new URL(p.url); if (u.protocol !== "https:" && !(TEST && p.url.startsWith(TEST + "/"))) throw Error();
+      const g = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(120000) }), b = Buffer.from(await g.arrayBuffer());
+      if (g.ok && /^image\//.test(g.headers.get("content-type") || "") && b.length < 80e6) out = Buffer.from(JSON.stringify({ data: [{ b64_json: b.toString("base64") }] }));
+    }
+  } catch {}
+  send(r.status, out); return true;
 }
 const JPG = /^data:image\/jpeg;base64,/, capDir = path.join(mine, "cuoi"), capList = () => { try { return JSON.parse(fs.readFileSync(path.join(capDir, "cuoi.json"))); } catch { return []; } };
 // Ảnh bìa dự án: Du an/bia/<mốc thời gian>-<số ảnh>.jpg. Thiếu bìa thì dự án vẫn mở bình thường
@@ -125,10 +138,19 @@ async function more(req, route, send) {
     const d = JSON.parse(await body(req, 20e6)), list = mineList(), old = list.find((x) => x.id === d.id), id = old?.id || crypto.randomUUID();
     if (typeof d.name !== "string" || typeof d.cat !== "string" || (!old && !d.img)) return send(400);
     if (d.img) { if (!/^data:image\/jpeg;base64,/.test(d.img)) return send(400); put(path.join(mine, id + ".jpg"), Buffer.from(d.img.split(",")[1], "base64")); }
-    const v = { id, name: d.name.slice(0, 60), cat: d.cat.slice(0, 40), prompt: String(d.prompt || "").slice(0, 4000), time: Date.now() };
+    const v = { id, name: d.name.slice(0, 60), cat: d.cat.slice(0, 40), prompt: String(d.prompt || "").slice(0, 4000), wear: String(d.wear || "").slice(0, 1000), pose: String(d.pose || "").slice(0, 1000), time: Date.now() };
     old ? Object.assign(old, v) : list.push(v);
     put(path.join(mine, "mau.json"), JSON.stringify(list));
-    return send(201, "{}");
+    return send(201, JSON.stringify({ id }));
+  }
+  // Các mục của kho phong cách, giữ cả mục đang trống. Đổi tên mục thì đổi luôn các mẫu bên trong
+  if (route === "mau/muc" && !post) { try { return send(200, fs.readFileSync(path.join(mine, "muc.json"))); } catch { return send(200, '["Chân dung studio"]'); } }
+  if (route === "mau/muc" && post) {
+    const d = JSON.parse(await body(req, 20000));
+    if (!Array.isArray(d.list) || d.list.length > 60 || d.list.some((x) => typeof x !== "string" || !x.trim() || x.length > 40)) return send(400);
+    if (d.from && d.to) { const list = mineList(); for (const x of list) if (x.cat === d.from) x.cat = String(d.to).slice(0, 40); put(path.join(mine, "mau.json"), JSON.stringify(list)); }
+    put(path.join(mine, "muc.json"), JSON.stringify(d.list));
+    return send(200, "{}");
   }
   if (route === "mau/xoa" && post) {
     const { id } = JSON.parse(await body(req, 1000)), list = mineList();

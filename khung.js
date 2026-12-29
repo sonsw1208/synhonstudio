@@ -69,12 +69,12 @@ function coverFrame(N, b, W, H) {
 }
 async function alignShot(pic, c, o, mask, matted) {
   if (!mask && !freeShot(o)) try { pic = await fixBody(pic, c); } catch {}
-  const W = c.width, H = c.height, b = matted && matteBox(W, H), near = (r) => Math.abs(pic.width / pic.height / r - 1) < 0.04;
+  const W = c.width, H = c.height, b = matted && (matted.W ? matted : matteBox(W, H)), near = (r) => Math.abs(pic.width / pic.height / r - 1) < 0.04;
   let R, cut = false;
   if (b && near(b.W / b.H)) R = [-b.x, -b.y, b.W, b.H];
   else if (near(W / H)) R = [0, 0, W, H];
   else { const k = Math.max(W / pic.width, H / pic.height); cut = true; R = [(W - pic.width * k) / 2, (H - pic.height * k) / 2, pic.width * k, pic.height * k]; }
-  const pad = b && !cut && R[2] === b.W ? R : null; let shot = "", moved = false, gap = null;
+  const pad = b && !cut && R[2] === b.W ? R : null; let shot = "", moved = false, gap = null, zoom = 1;
   if (!mask && !freeShot(o)) try {
     const [A, aw] = await facesOf(c), [B, bw, bh] = await facesOf(pic), ka = W / aw;
     const P = A.map((f) => ({ ...f, x: f.x * ka, y: f.y * ka, w: f.w * ka, pts: f.pts.map((p) => [p[0] * ka, p[1] * ka]) }));
@@ -88,19 +88,20 @@ async function alignShot(pic, c, o, mask, matted) {
       const size = (L, x, y) => Math.sqrt(L.reduce((s, p) => s + (p[0] - x) ** 2 + (p[1] - y) ** 2, 0)), s = size(a, ax, ay) / size(q, qx, qy);
       if (s > 0.3 && s < 3.5 && (Math.abs(s - 1) > 0.02 || Math.hypot(ax - qx, ay - qy) > 0.01 * Math.max(W, H))) {
         const N = [ax + (R[0] - qx) * s, ay + (R[1] - qy) * s, R[2] * s, R[3] * s];
-        const C = coverFrame(N, R === pad ? b : null, W, H);
+        // Có viền đệm: AI kéo gần vào viền thì cả khung vẽ ra vẫn dùng được
+        const C = coverFrame(N, R === pad ? b : null, W, H) || (matted?.W && R === pad ? coverFrame(N, null, W, H) : null); zoom = 1 / s;
         if (C) { R = C; moved = true; }
-        else if (s > 0.5) gap = N;
+        else if (s > 0.2) gap = N;
         if (!C) shot = s < 0.98 ? "AI vẽ cảnh gần hơn ảnh gốc khoảng " + Math.round((1 / s - 1) * 100) + "%, phần bị mất không bù được, nên chạy lại" : "AI dời người khỏi vị trí gốc, nên chạy lại";
       }
     }
   } catch {}
-  if (!moved && !cut && R[0] === 0) { const z = scalePic(pic); if (shot) z.shot = shot; if (gap) z.gap = gapFrame(pic, gap, R === pad ? b : null, W, H); return z; }
+  if (!moved && !cut && R[0] === 0) { const z = scalePic(pic); if (shot) z.shot = shot; if (gap) z.gap = gapFrame(pic, gap, R === pad && !matted?.W ? b : null, W, H); z.zoom = zoom; return z; }
   const k = pic.width / R[2], z = make(Math.round(W * k), Math.round(H * k)), f = z.width / W, g = z.height / H;
   const G = ctx(z); G.imageSmoothingQuality = "high"; G.drawImage(pic, R[0] * f, R[1] * g, R[2] * f, R[3] * g);
   if (cut && !moved) z.reframed = true;
   if (shot) z.shot = shot;
-  if (gap) z.gap = gapFrame(pic, gap, R === pad ? b : null, W, H);
+  if (gap) z.gap = gapFrame(pic, gap, R === pad && !matted?.W ? b : null, W, H); z.zoom = zoom;
   return z;
 }
 // AI vẽ gần quá: đặt ảnh AI vào đúng cỡ, đúng chỗ trong khung gốc. Trả về khung còn hở và ô [x, y, w, h] đã có hình
@@ -113,24 +114,42 @@ function gapFrame(pic, N, b, W, H) {
   G.save(); G.beginPath(); G.rect(x, y, r - x, d - y); G.clip(); G.drawImage(pic, N[0] * f, N[1] * g, N[2] * f, N[3] * g); G.restore();
   return { frame: z, box: [x, y, r - x, d - y] };
 }
-// Nhờ AI vẽ tiếp phần viền còn hở. Phần giữa luôn lấy từ khung đã căn nên cỡ người không đổi nữa
-async function fillShot({ frame, box }, q, signal) {
-  const W = frame.width, H = frame.height, [x, y, w, h] = box;
-  const prompt = "Ảnh này có phần viền xám trơn chưa có hình. Vẽ tiếp cảnh vào đúng phần xám cho liền với phần ảnh đã có: nối tiếp phông, mặt nước, cây, sàn, trang phục và cơ thể bị cắt ở mép phần ảnh, cùng ánh sáng, màu, độ nhòe và hạt ảnh. Phần ảnh đã có giữ y nguyên từng điểm: không phóng to, không thu nhỏ, không dời, không đổi người, mặt, tóc, tay, trang phục. Kết quả kín hết khung, không còn màu xám, không viền, không thêm người, chữ hay vật lạ.";
-  let F = await paintAI(frame, { ...q, prompt, want: prompt, rules: "", samples: [], ready: undefined, free: true, matted: undefined }, signal);
-  F = await alignShot(F, frame, { rules: "" }, null, false);
-  if (F.shot) throw Error("AI lại đổi cỡ cảnh khi vẽ bù viền");
-  F = stretch(F, W, H);
-  // Căn màu: lấy chênh lệch ở phần giữa, lan dần ra viền
-  const k = 400 / Math.max(W, H), a = Math.round(W * k), b = Math.round(H * k), n = a * b, A = pixels(stretch(frame, a, b)), B = pixels(stretch(F, a, b)), out = new Float32Array(n), D = make(a, b), dd = ctx(D).createImageData(a, b);
-  for (let i = 0; i < n; i++) { const X = i % a, Y = (i / a) | 0; out[i] = X < x * k + 3 || Y < y * k + 3 || X > (x + w) * k - 4 || Y > (y + h) * k - 4 ? 1 : 0; for (let c = 0; c < 3; c++) dd.data[i * 4 + c] = 128 + Math.max(-60, Math.min(60, A[i * 4 + c] - B[i * 4 + c])); dd.data[i * 4 + 3] = 255; }
-  ctx(D).putImageData(dd, 0, 0);
-  const E = fillFrom(D, out, a, b); for (let i = 0; i < n; i++) dd.data.set([E[i * 3], E[i * 3 + 1], E[i * 3 + 2]], i * 4); ctx(D).putImageData(dd, 0, 0);
-  const g = ctx(F), S = pixels(stretch(D, W, H)), im = g.getImageData(0, 0, W, H), P = im.data; for (let i = 0; i < P.length; i++) if (i % 4 < 3) P[i] += S[i] - 128; g.putImageData(im, 0, 0);
-  // Dán phần giữa lên, mép có viền hở thì hòa mềm
-  const e = Math.max(4, Math.round(Math.max(W, H) * 0.012)), m = make(W, H), M = ctx(m), L = x > 1 ? x + e * 1.6 : -4 * e, T = y > 1 ? y + e * 1.6 : -4 * e, R = x + w < W - 1 ? x + w - e * 1.6 : W + 4 * e, U = y + h < H - 1 ? y + h - e * 1.6 : H + 4 * e;
-  M.filter = "blur(" + e / 2 + "px)"; M.fillRect(L, T, R - L, U - T); M.filter = "none"; M.globalCompositeOperation = "source-in"; M.drawImage(frame, 0, 0); g.drawImage(m, 0, 0);
-  return F;
+// ---- Khóa khung bằng viền đệm ----
+// Ảnh gửi đi được đặt giữa một khung rộng hơn, quanh là viền mờ. AI kéo máy lại gần tới mức của viền thì khung gốc vẫn còn đủ, chỉ việc cắt lại
+const zoomMem = new Map(), PADDED = "\n\nVIỀN ĐỆM: quanh ảnh đầu tiên có dải mờ làm viền đệm. Giữ nguyên dải mờ đó, đúng bề rộng, ở cả bốn phía. Cảnh nét nằm giữa giữ đúng cỡ và đúng chỗ, không phóng to cho kín viền.";
+const padKey = (o) => o.model + "|" + o.title;
+function padBox(W, H, P) { return { W: W * P, H: H * P, x: (W * P - W) / 2, y: (H * P - H) / 2 }; }
+function padSoft(src, P) {
+  const k = Math.min(1, 2048 / Math.max(src.width * P, src.height * P)), b = padBox(src.width, src.height, P), W = Math.round(b.W * k), H = Math.round(b.H * k), z = make(W, H), g = ctx(z), t = make(W, H), I = [b.x * k, b.y * k, src.width * k, src.height * k];
+  mirrorIn(ctx(t), src, I); g.filter = "blur(" + Math.round(Math.max(W, H) * 0.022) + "px)"; g.drawImage(t, 0, 0); g.drawImage(t, 0, 0); g.filter = "none"; g.imageSmoothingQuality = "high"; g.drawImage(src, ...I); return z;
+}
+// Bỏ ảnh cắt mặt khi vẽ lại: ảnh cận mặt gửi kèm dễ kéo AI vẽ cận theo
+const noCrops = (q, o) => (o.faces?.length ? { ...q, samples: q.samples.slice(0, q.samples.length - o.faces.length), prompt: q.prompt.replace(/\n\n\d+ ảnh cuối cùng là ảnh cắt gương mặt thật[^\n]*/, "") } : q);
+async function paintPad(src, q, o, P, signal) {
+  const s = noCrops(q, o), z = padSoft(src, P), pc = (v) => Math.round(v * 100) + "%";
+  // Số đo mặt trong câu lệnh phải tính theo khung có viền
+  const prompt = s.prompt.replace(/mặt (\d+) có tâm ở (\d+)% chiều ngang và (\d+)% chiều cao([^,]*), mặt cao bằng (\d+)%/g, (_, n, x, y, t, h) => "mặt " + n + " có tâm ở " + pc((x / 100 - 0.5) / P + 0.5) + " chiều ngang và " + pc((y / 100 - 0.5) / P + 0.5) + " chiều cao" + t + ", mặt cao bằng " + pc(h / 100 / P)) + PADDED;
+  const pic = await paintAI(z, { ...s, prompt, ready: undefined, free: true }, signal), r = await alignShot(pic, src, { rules: o.rules }, null, padBox(src.width, src.height, P));
+  if (!r.shot && lockHair(o)) try { if ((await hairMatch(src, r)) < HAIR_MIN) r.shot = "AI đổi kiểu tóc so với ảnh gốc, nên chạy lại"; } catch {}
+  return r;
+}
+const badFrame = (r) => /gần hơn|dời người/.test(r.shot || "");
+async function paintLocked(src, q, o, signal, stage) {
+  const key = padKey(o), known = !q.ready && zoomMem.get(key); let a = known ? await paintPad(src, q, o, known, signal) : await paintAI(src, q, signal); if (!badFrame(a)) return a;
+  // Chỉ lấy sáng màu thì phần AI đã vẽ là đủ để đọc, không cần vẽ lại
+  if (o.lightOnly && a.gap) return ringFrom(src, a.gap, true);
+  if (!fillEdge) return a;
+  const P = Math.min(1.75, Math.max(1.25, (known || 1) * 1.15, (a.zoom || 1) * 1.12)); stage("AI vẽ gần hơn gốc, đang vẽ lại có viền đệm"); zoomMem.set(key, P);
+  const b = await paintPad(src, q, o, P, signal); if (!badFrame(b)) return b;
+  // Vẫn sai: dùng bản lệch ít hơn, phần viền hở lấy từ ảnh gốc đã đổi theo màu mới
+  const best = [a, b].filter((r) => r.gap).sort((x, y) => y.gap.box[2] * y.gap.box[3] / (y.gap.frame.width * y.gap.frame.height) - x.gap.box[2] * x.gap.box[3] / (x.gap.frame.width * x.gap.frame.height))[0]; if (!best) return b;
+  stage("Ghép viền từ ảnh gốc"); const z = await ringFrom(src, best.gap); z.ring = true; return z;
+}
+async function ringFrom(src, { frame, box: [x, y, w, h] }, toneOnly) {
+  const W = frame.width, H = frame.height, base = stretch(src, W, H), k = 1152 / Math.max(W, H), a = Math.round(W * k), b = Math.round(H * k), s = pixels(stretch(base, a, b)), t = pixels(stretch(frame, a, b)), m = new Uint8Array(a * b); for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) m[j * a + i] = i > x * k + 4 && j > y * k + 4 && i < (x + w) * k - 5 && j < (y + h) * k - 5 ? 1 : 0;
+  const d = pixels(base), r = await fx("relight", { src: s, ai: t, w: a, h: b, data: d, W, H, safe: true, only: m }, [s.buffer, t.buffer, d.buffer]); ctx(base).putImageData(new ImageData(r.data, W, H), 0, 0); if (toneOnly) return base;
+  const e = Math.round(Math.max(W, H) * 0.02), M = make(W, H), g = ctx(M), L = x > 1 ? x + e * 1.7 : -4 * e, T = y > 1 ? y + e * 1.7 : -4 * e, R = x + w < W - 1 ? x + w - e * 1.7 : W + 4 * e, U = y + h < H - 1 ? y + h - e * 1.7 : H + 4 * e;
+  g.filter = "blur(" + e / 1.5 + "px)"; g.fillRect(L, T, R - L, U - T); g.filter = "none"; g.globalCompositeOperation = "source-in"; g.drawImage(frame, 0, 0); ctx(base).drawImage(M, 0, 0); return base;
 }
 // ---- Tỉ lệ đầu và thân: đo bằng gương mặt và hai bàn tay, chỉ làm khi ảnh có một người ----
 const PALM = [0, 5, 9, 13, 17];
@@ -190,6 +209,67 @@ async function fitSamples(list, src, o) {
       return await toBlob(z, "image/jpeg");
     } catch { return s; }
   }));
+}
+// ---- Ảnh mẫu chỉ để học phong cách: xóa người mẫu trước khi gửi, AI không thấy thì không chép dáng, mặt, tóc ----
+// "all" xóa cả người, "dau" chỉ xóa đầu tóc (khi cần lấy trang phục), "" để nguyên
+async function hideWho(blob, kind) {
+  try {
+    const im = asCanvas(limit(await decode(await read(blob)), 1536)), k = Math.min(1, 480 / Math.max(im.width, im.height)), w = Math.round(im.width * k), h = Math.round(im.height * k), who = new Uint8Array(w * h);
+    for (const z of kind === "all" ? ["person"] : ["face", "hair"]) try { alphaOf(await segment(im, z), w, h).forEach((v, i) => { if (v > who[i]) who[i] = v; }); } catch {}
+    if (kind === "dau") for (const f of await meshAll(im)) { const c = make(w, h), g = ctx(c); g.fillStyle = "#f00"; g.beginPath(); g.ellipse(f.x * k, (f.y - f.h * 0.12) * k, f.w * k * 0.72, f.h * k * 0.78, 0, 0, 7); g.fill(); alphaOf(c).forEach((v, i) => { if (v > who[i]) who[i] = v; }); }
+    let n = 0; for (const v of who) if (v > 127) n++; if (n < w * h * 0.004) return blob;
+    const near = floatBlur(Float32Array.from(who, (v) => (v > 60 ? 1 : 0)), w, h, 0.012), grown = near.map((v) => (v > 0.06 ? 1 : 0)), small = stretch(im, w, h), F = fillFrom(small, grown, w, h), soft = floatBlur(grown, w, h, 0.008), P = make(w, h), d = ctx(P).createImageData(w, h);
+    for (let i = 0; i < w * h; i++) d.data.set([F[i * 3], F[i * 3 + 1], F[i * 3 + 2], Math.min(1, soft[i] * 1.5) * 255], i * 4); ctx(P).putImageData(d, 0, 0);
+    const g = ctx(im); g.imageSmoothingQuality = "high"; g.drawImage(P, 0, 0, im.width, im.height); return await toBlob(im, "image/jpeg");
+  } catch { return blob; }
+}
+const HIDNOTE = "\n\nẢNH MẪU ĐÃ XÓA NGƯỜI MẪU: chỉ học phông, ánh sáng, tông màu, chất liệu" + " và trang phục nếu yêu cầu có nhắc. Người trong kết quả là đúng người trong ảnh đầu tiên, giữ nguyên gương mặt, kiểu tóc, góc đầu, dáng ngồi hay đứng. Không vẽ người khác, không tạo dáng khác.";
+const hidden = new WeakMap();
+// Căn cỡ rồi che người mẫu. o.hide[i] là cách che ảnh mẫu thứ i, ảnh cắt mặt của khách nằm sau cùng nên không bị đụng tới
+async function prepSamples(o, src, q) {
+  const fit = await fitSamples(o.samples, src, o), skip = o.loops ? o.samples.length - (o.restSamples ?? 0) : 0; let some = false;
+  const out = await Promise.all(fit.map((b, i) => { const kind = i < skip || o.raw || freePose(o) ? "" : o.hide?.[i - skip] || ""; if (!kind) return b; some = true; let m = hidden.get(b); if (!m) hidden.set(b, (m = {})); return (m[kind] ??= hideWho(b, kind)); }));
+  q.samples = [...out, ...q.samples.slice(o.samples.length)]; if (fit.some((x, i) => x !== o.samples[i])) q.prompt += PADNOTE; if (some) q.prompt += HIDNOTE;
+}
+// ---- Kiểm tra đúng người, đúng góc đầu, đúng tóc. Sai thì vẽ lại, vẫn sai thì đặt người thật lên phông mới ----
+async function sameWho(src, r, o) {
+  if (/góc quay|kiểu tóc/.test(r.shot || "")) return false;
+  try {
+    const a = asCanvas(limit(src, 2000)), b = asCanvas(limit(r, 2000)), A = (await meshAll(a)).filter((f) => f.w > 46), B = await meshAll(b); if (!A.length) return true; if (B.length < A.length) return false;
+    return pairFaces(A, B, b.width / a.width, b.height / a.height).every(([x, y]) => dot(faceChip(a, x), faceChip(b, y)) > 0.5 && (freePose(o) || Math.abs(x.yaw - y.yaw) < 0.2));
+  } catch { return true; }
+}
+async function paintTrue(src, q, o, j, stage) {
+  const a = await paintLocked(src, q, o, j.signal, stage); if (o.lightOnly || o.faceFree || (await sameWho(src, a, o))) return a;
+  stage("AI vẽ sai người hoặc sai dáng, đang vẽ lại");
+  const own = o.faces?.length ? q.samples.slice(-o.faces.length) : [], rest = own.length ? q.samples.slice(0, -own.length) : q.samples, skip = o.loops ? rest.length - (o.restSamples ?? 0) : 0;
+  const clean = [...rest.slice(0, skip), ...(await Promise.all(rest.slice(skip).map((b) => hideWho(b, "all"))))];
+  const q2 = { ...q, ready: undefined, samples: [...clean, ...own], prompt: q.prompt + (clean.length > skip ? HIDNOTE : "") + "\n\nLẦN TRƯỚC BỊ LỖI: kết quả vẽ sang người khác hoặc đổi góc đầu, dáng, kiểu tóc. Lần này coi ảnh đầu tiên là ảnh chụp thật phải chỉnh, không vẽ mới: giữ y nguyên người, từng đường nét mặt, tóc và dáng." };
+  const b = await paintLocked(src, q2, o, j.signal, stage); if (await sameWho(src, b, o)) return b;
+  stage("Giữ người thật, chỉ lấy phông mới"); const z = await keepWho(j, src, b, stage); z.who = true; return z;
+}
+// Phông gốc trơn thì tách người theo độ chênh với phông: mép tóc mịn, áo không thủng. Phông rối thì giữ mặt nạ có sẵn
+async function fineWho(src, m, box, pa, w, h) {
+  const S = stretch(src, w, h), near = floatBlur(Float32Array.from(pa, (v) => (v > 60 ? 1 : 0)), w, h, 0.02), Old = fillFrom(S, near.map((v) => (v > 0.04 ? 1 : 0)), w, h), sd = pixels(S); let e = 0, n = 0;
+  for (let i = 0; i < w * h; i++) if (near[i] < 0.03 && i < w * h * 0.7) { e += Math.abs(lumOf(sd[4 * i], sd[4 * i + 1], sd[4 * i + 2]) - lumOf(Old[3 * i], Old[3 * i + 1], Old[3 * i + 2])); n++; } if (!n || e / n > 7) return m;
+  const k = Math.min(1, 2400 / Math.max(src.width, src.height)), W = Math.round(src.width * k), H = Math.round(src.height * k), P = make(w, h), pd = ctx(P).createImageData(w, h); for (let i = 0; i < w * h; i++) pd.data.set([Old[3 * i], Old[3 * i + 1], Old[3 * i + 2], 255], 4 * i); ctx(P).putImageData(pd, 0, 0);
+  const A = pixels(stretch(src, W, H)), B = pixels(stretch(P, W, H)), core = alphaOf(blurMask(stretch(m, W, H), Math.max(W, H) * 0.004), W, H), out = make(W, H), im = ctx(out).createImageData(W, H);
+  for (let i = 0; i < W * H; i++) { const d = Math.max(Math.abs(A[4 * i] - B[4 * i]), Math.abs(A[4 * i + 1] - B[4 * i + 1]), Math.abs(A[4 * i + 2] - B[4 * i + 2])), a = sat((d - 14) / 46), c = sat((core[i] - 225) / 28); im.data[4 * i + 3] = 255 * Math.max(c, a); } ctx(out).putImageData(im, 0, 0); return out;
+}
+async function keepWho(j, src, pic, stage) {
+  const W = src.width, H = src.height, over = stretch(pic, W, H), k = 640 / Math.max(W, H), w = Math.round(W * k), h = Math.round(H * k), m = await matteOf(j, src, stage), S = stretch(src, w, h), V = stretch(over, w, h);
+  const one = async (c, z) => { try { return alphaOf(await segment(c, z), w, h); } catch { return new Uint8Array(w * h); } }, pa = await one(S, "person"), pb = await one(V, "person");
+  // Phông mới phía sau người do AI vẽ được lấp bằng màu phông quanh đó
+  // Hoa, bánh, đồ trên bàn: nét ở hai ảnh trùng nhau nên giữ lại, không lấp
+  const lum = (c) => { const d = pixels(c), a = new Float32Array(w * h); for (let i = 0; i < a.length; i++) a[i] = lumOf(d[4 * i], d[4 * i + 1], d[4 * i + 2]); return a; }, fb = (a) => floatBlur(a, w, h, 0.012), x = lum(S), y = lum(V), mx = fb(x), my = fb(y), vx = fb(x.map((v) => v * v)), vy = fb(y.map((v) => v * v)), xy = fb(x.map((v, i) => v * y[i]));
+  const alike = fb(x.map((_, i) => { const a = Math.max(0, vx[i] - mx[i] ** 2), b = Math.max(0, vy[i] - my[i] ** 2); return a > 12 && b > 12 && pa[i] < 128 && (xy[i] - mx[i] * my[i]) / Math.sqrt(a * b) > 0.72 ? 1 : 0; }));
+  const g0 = floatBlur(Float32Array.from(pb, (v, i) => (v > 60 && alike[i] < 0.3 ? 1 : 0)), w, h, 0.014), gone = g0.map((v, i) => (v > 0.05 && alike[i] < 0.45 ? 1 : 0)), F0 = fillFrom(V, gone, w, h), vd = pixels(V), rim = floatBlur(gone, w, h, 0.05), bits = floatBlur(Float32Array.from(gone, (_, i) => (rim[i] > 0.01 && alike[i] < 0.3 && Math.abs(lumOf(vd[4 * i], vd[4 * i + 1], vd[4 * i + 2]) - lumOf(F0[3 * i], F0[3 * i + 1], F0[3 * i + 2])) > 20 ? 1 : 0)), w, h, 0.008); for (let i = 0; i < gone.length; i++) if (bits[i] > 0.06 && alike[i] < 0.45) gone[i] = 1; const F = fillFrom(V, gone, w, h), soft = floatBlur(gone, w, h, 0.006), P = make(w, h), d = ctx(P).createImageData(w, h); for (let i = 0; i < w * h; i++) d.data.set([F[i * 3], F[i * 3 + 1], F[i * 3 + 2], Math.min(1, soft[i] * 1.5) * 255], i * 4); ctx(P).putImageData(d, 0, 0);
+  const out = over, G = ctx(out); G.imageSmoothingQuality = "high"; G.drawImage(P, 0, 0, W, H);
+  // Người thật: giới hạn trong vùng người, đổi nhẹ sáng và màu theo da của ảnh mới
+  const box = blurMask(stretch(await segment(S, "person"), w, h), 13), lim = ctx(box).getImageData(0, 0, w, h); for (let i = 3; i < lim.data.length; i += 4) lim.data[i] = Math.min(255, lim.data[i] * 9); ctx(box).putImageData(lim, 0, 0);
+  const mean = async (c) => { const a = await one(c, "face"), x = pixels(c), s = [0, 0, 0]; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] > 200) { n++; for (let q = 0; q < 3; q++) s[q] += x[4 * i + q]; } return n > 60 ? s.map((v) => v / n) : null; }, A = await mean(S), B = await mean(V), gain = A && B ? A.map((v, i) => Math.max(0.82, Math.min(1.2, (B[i] / v) ** 0.6))) : [1, 1, 1];
+  const who = stretch(src, W, H), wg = ctx(who), im = wg.getImageData(0, 0, W, H); for (let i = 0; i < im.data.length; i += 4) for (let q = 0; q < 3; q++) { const v = im.data[i + q], t = v * gain[q]; im.data[i + q] = gain[q] > 1 && t > 215 ? 215 + 40 * (1 - Math.exp(-(t - 215) / 40)) : t; } wg.putImageData(im, 0, 0);
+  wg.globalCompositeOperation = "destination-in"; wg.imageSmoothingQuality = "high"; wg.drawImage(await fineWho(src, m, box, pa, w, h), 0, 0, W, H); wg.drawImage(box, 0, 0, W, H); G.drawImage(who, 0, 0); return out;
 }
 const PADNOTE = "\n\nẢnh mẫu có thể đã thu nhỏ và đặt trên nền mờ cho bằng cỡ người của ảnh đầu tiên. Phần nền mờ quanh đó chỉ là đệm, không chép vào kết quả.";
 // Khử ánh phông cũ ở mép tóc và kẽ tóc: phông gốc sáng, phông mới tối thì AI hay chừa lại viền sáng.

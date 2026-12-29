@@ -7,7 +7,7 @@ App chỉnh ảnh cưới chạy trên Windows: một máy chủ Node cục bộ
 1. Cài [Git](https://git-scm.com) và [Node.js LTS](https://nodejs.org).
 2. `git clone https://github.com/sonsw1208/synhonstudio.git "Synhon Studio"`
 3. Bấm đúp `Chay thu.bat`. Lần đầu sẽ tự cài thư viện.
-4. Trong app: Cài đặt > dán khóa Google AI Studio hoặc OpenLux > Kết nối. Khóa không được ghi ra máy.
+4. Trong app: Cài đặt > dán khóa Google AI Studio, OpenLux hoặc APIVN > Kết nối. Khóa không được ghi ra máy.
 
 Sửa xong chạy `Day len GitHub.bat`. Sang máy khác chạy `Lay ban moi.bat` để lấy bản mới.
 
@@ -19,10 +19,9 @@ Sửa tệp nào thì đóng app rồi mở lại để thấy thay đổi. Khô
 |---|---|---|
 | `Lumi Studio 3/models/*.onnx` | Bấm chọn vật, tách nền, phóng nét | Chép từ máy cũ |
 | `Lumi Studio 3/Advanced` (khoảng 30 GB) | SAM 3.1, SeedVR2 | Chép từ máy cũ |
-| `Lumi Studio 3/looks` | Hình ảnh mẫu | Chép từ máy cũ |
-| `Kho model` | ViTMatte, SeedVR2 bản nhẹ | Tải trong app: Trên máy > Kho model |
+| `Kho model` | ViTMatte, SeedVR2 bản nhẹ | Tải trong app: Sửa > Trên máy > Kho model |
 | `Du an`, `Concept`, `Qua dem` | Ảnh khách và dữ liệu riêng | Tự chép nếu cần, không đưa lên GitHub |
-| `Mau rieng` | Ảnh mẫu tự thêm | Repo có sẵn 4 ảnh concept, ảnh thêm sau không tự lên GitHub |
+| `Mau rieng` | Ảnh mẫu tự thêm | Repo có sẵn vài phong cách, ảnh thêm sau không tự lên GitHub |
 
 Đặt thư mục `Lumi Studio 3` nằm cạnh thư mục này (`paths.cjs` tự tìm). Thiếu các thư mục trên thì phần AI trực tuyến, chỉnh màu và nhận diện mặt vẫn chạy.
 
@@ -32,7 +31,7 @@ Các tệp giao diện là script thường, nạp theo thứ tự trong `index.
 
 | Tệp | Việc |
 |---|---|
-| `server.cjs`, `paths.cjs` | Máy chủ cục bộ, cầu nối Google và OpenLux, tự lưu. Tệp giao diện mới phải thêm vào danh sách `assets` |
+| `server.cjs`, `paths.cjs` | Máy chủ cục bộ, cầu nối Google, OpenLux và APIVN, tự lưu. Tệp giao diện mới phải thêm vào danh sách `assets` |
 | `synhon.js`, `synhon.css`, `icons.js` | Bố cục, dock trái, thẻ tính năng |
 | `google.js` | Chọn model, giá tiền, chạy qua đêm |
 | `queue.js`, `keep.js` | Hàng chờ, quy trình chỉnh ảnh AI, ghép mặt và chi tiết gốc |
@@ -41,8 +40,9 @@ Các tệp giao diện là script thường, nạp theo thứ tự trong `index.
 | `grade.js`, `fx-worker.js` | Bảng chỉnh tay và lõi tính màu |
 | `may.js`, `kho.cjs`, `engine.cjs`, `inference.cjs` | Công cụ trên máy, tải model |
 | `advanced.cjs`, `sam-mo-ta.py` | SeedVR2, SAM 3.1 (cần card NVIDIA) |
+| `styles.js`, `chandung.js` | Kho phong cách: thêm, sửa, nhân bản, xóa, dùng mẫu |
 | `phim.js` | Phím tắt kiểu Lightroom |
-| `panel4.js`, `plus4.js`, `set4.js`, `extras.js`, `script4.js`, `looks4.js` | Bảng công cụ, concept, lọc ảnh, kịch bản |
+| `panel4.js`, `plus4.js`, `set4.js`, `extras.js`, `script4.js` | Bảng công cụ, concept, lọc ảnh, kịch bản |
 
 `node server.cjs --test` in ra địa chỉ để mở bằng trình duyệt bất kỳ, không tự mở Edge.
 Các tệp `*-LICENSE.txt` là giấy phép của thư viện đi kèm.

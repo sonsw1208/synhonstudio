@@ -3,14 +3,17 @@
 const NB3 = "gemini-nano-banana-3", SUN = "gpt-image-2.6-sunburst", READER = "gemini-3.8-flash", VND = 26100;
 let autoModel = true, gReader = READER, costOK = false, nightOn = false, lastRun = null, nightBag = [];
 $("keyInput").insertAdjacentHTML("beforebegin", '<input id="gKey" type="password" autocomplete="off" aria-label="Khóa Google AI Studio">');
+$("keyInput").insertAdjacentHTML("afterend", '<input id="vKey" type="password" autocomplete="off" aria-label="Khóa APIVN">');
+let brush = "auto", vReader = ""; const vk = () => $("vKey").value.trim(), isVn = (m) => /^apivn:/.test(m || ""), vnId = (m) => m.replace(/^apivn:/, "");
 const gk = () => $("gKey").value.trim(), ok = () => $("keyInput").value.trim(), gem = (m) => /^gemini/i.test(m);
-const via = (m) => (gem(m) && gk() ? "google" : ok() ? (gem(m) ? "gemini" : "openlux") : null);
-const imageModel = (m = mode) => (!autoModel ? $("modelId").value.trim() : gk() || !ok() ? (m === 5 && ok() ? SUN : NB3) : SUN);
-const readModel = () => (autoModel && gk() ? gReader : $("visionId").value.trim());
-const modelName = (m) => ({ [NB3]: "Nano Banana 3", [SUN]: "GPT Image 2.6", "gpt-image-2.6-flare": "GPT Image 2.6 Flare" })[m] || m;
+const via = (m) => (isVn(m) ? (vk() ? "apivn" : null) : gem(m) && gk() ? "google" : ok() ? (gem(m) ? "gemini" : "openlux") : null);
+const VNSUN = "apivn:" + SUN;
+const imageModel = (m = mode) => (brush === "apivn" ? VNSUN : brush === "google" ? NB3 : brush === "openlux" ? SUN : !autoModel && !isVn($("modelId").value) ? $("modelId").value.trim() : !gk() && !ok() && vk() ? VNSUN : gk() || !ok() ? (m === 5 && ok() ? SUN : NB3) : SUN);
+const readModel = () => (autoModel && gk() ? gReader : !ok() && !gk() && vk() ? (vReader ? "apivn:" + vReader : "") : $("visionId").value.trim());
+const modelName = (m) => ({ [VNSUN]: "GPT Image 2.6 · APIVN", [NB3]: "Nano Banana 3", [SUN]: "GPT Image 2.6", "gpt-image-2.6-flare": "GPT Image 2.6 Flare" })[m] || m;
 // USD theo bảng giá hãng, đã cộng phần ảnh gửi vào ước tính. null: chưa có giá
-const PRICE = { [NB3]: { 1024: 0.041, 2048: 0.058, 4096: 0.121 }, [SUN]: { 1024: 0.075, 2048: 0.13, 4096: 0.25 }, "gpt-image-2.6-flare": { 1024: 0.075, 2048: 0.13, 4096: 0.25 } };
-const dong = (usd) => (usd * VND < 995 ? Math.round((usd * VND) / 50) * 50 : Math.round((usd * VND) / 100) * 100).toLocaleString("vi") + "đ";
+const PRICE = { [VNSUN]: { 1024: 60 / VND, 2048: 60 / VND, 4096: 60 / VND }, [NB3]: { 1024: 0.041, 2048: 0.058, 4096: 0.121 }, [SUN]: { 1024: 0.075, 2048: 0.13, 4096: 0.25 }, "gpt-image-2.6-flare": { 1024: 0.075, 2048: 0.13, 4096: 0.25 } };
+const dong = (usd) => (usd * VND < 200 ? Math.round((usd * VND) / 10) * 10 : usd * VND < 995 ? Math.round((usd * VND) / 50) * 50 : Math.round((usd * VND) / 100) * 100).toLocaleString("vi") + "đ";
 const priceOf = (n, reads, size, m = imageModel()) => (PRICE[m]?.[size || 2048] ? n * PRICE[m][size || 2048] + reads * 0.003 : null);
 // Dịch lỗi Google thành việc cần làm
 function tell(code, raw, free, spent) {
@@ -76,12 +79,12 @@ window.askVision = async function (prompt, images, signal) {
 };
 window.needKey = function (vision) {
   if (via(imageModel()) && (!vision || (readModel() && via(readModel())))) return true;
-  config.showModal(); $("apiStatus").textContent = gk() || ok() ? "Bấm Kết nối để chọn model đọc ảnh." : "Dán một khóa để bắt đầu.";
+  config.showModal(); $("apiStatus").textContent = brush === "apivn" && !vk() ? "Dán khóa APIVN, hoặc chọn nơi vẽ khác." : gk() || ok() || vk() ? "Bấm Kết nối để chọn model đọc ảnh." : "Dán một khóa để bắt đầu.";
   return false;
 };
 // Mở hộp Kết nối từ mọi nơi, bấm vào ô là chọn hết khóa cũ để dán đè
-function openKeys() { if (modal.open) modal.close(); if (!config.open) config.showModal(); $(gk() || !ok() ? "gKey" : "keyInput").focus(); }
-for (const k of ["gKey", "keyInput"]) $(k).addEventListener("focus", (e) => e.target.select());
+function openKeys() { if (modal.open) modal.close(); if (!config.open) config.showModal(); $(brush === "apivn" ? "vKey" : gk() || !ok() ? "gKey" : "keyInput").focus(); }
+for (const k of ["gKey", "keyInput", "vKey"]) $(k).addEventListener("focus", (e) => e.target.select());
 // ---- Hộp giá tiền: chạy ngay hoặc qua đêm ----
 window.askCost = function (n, per, reads, samples) {
   if (costOK) { costOK = false; return true; }
@@ -91,7 +94,7 @@ window.askCost = function (n, per, reads, samples) {
   $("cN").textContent = n + " ảnh"; $("cM").textContent = modelName(m) + (samples ? " · " + samples + " ảnh mẫu" : "");
   $("cNow").innerHTML = "<span>Chạy ngay</span><b></b>"; $("cNow").lastChild.textContent = usd ? "≈ " + dong(usd) : "theo giá OpenLux";
   $("cNight").hidden = !night; $("cNight").innerHTML = ic("moon-star") + "<span>Qua đêm</span><b></b>"; $("cNight").lastChild.textContent = usd ? "≈ " + dong(priceOf(n, 0, size, m) / 2 + reads * 0.003) : "";
-  $("cNote").textContent = "Ảnh được gửi tới " + (via(m) === "google" ? "Google" : "OpenLux") + ". Giá ước tính, chưa tính lần chạy lại.";
+  $("cNote").textContent = "Ảnh được gửi tới " + ({ google: "Google", apivn: "APIVN và nhà cung cấp phía sau họ" }[via(m)] || "OpenLux") + (reads && via(readModel()) === "google" && via(m) !== "google" ? ", bước đọc ảnh gửi tới Google" : "") + ". Giá ước tính, chưa tính lần chạy lại.";
   const go = (x) => () => { nightOn = x; costOK = true; modal.close(); lastRun?.(); costOK = nightOn = false; };
   $("cNow").onclick = go(false); $("cNight").onclick = go(true);
   return false;
@@ -103,11 +106,11 @@ const runInner = window.aiRun;
 window.aiRun = function (list) {
   if (mode === 10 || prompts[mode]?.trim()) return runInner(list);
   const local = $("region")?.checked && regionMode !== "yeucau";
-  if ([3, 4, 8, 11, 13, 14].includes(mode) && !refs.length && !styleRefs.length && !local && !(mode === 3 && (picked().length || +frameRatio))) { $("promptText")?.focus(); return msg("Ghi điều bạn muốn, hoặc chọn ảnh mẫu"); }
+  if ([3, 4, 8, 11, 13, 14].includes(mode) && !refs.length && !styleRefs.length && !local && !(mode === 3 && +frameRatio)) { $("promptText")?.focus(); return msg("Ghi điều bạn muốn, hoặc chọn ảnh mẫu"); }
   prompts[mode] = refs.length || styleRefs.length ? "Làm theo ảnh mẫu, giữ người trong ảnh chính." : [5, 9].includes(mode) || local ? "" : DEFAULTS[mode] || "";
   try { return runInner(list); } finally { prompts[mode] = ""; }
 };
-for (const k of ["aiRun", "wedRun"]) { const f = window[k]; window[k] = function (...a) { if (k === "wedRun" || mode !== 10) lastRun = () => f(...a); if (autoModel) $("modelId").value = imageModel(); return f(...a); }; }
+for (const k of ["aiRun", "wedRun"]) { const f = window[k]; window[k] = function (...a) { if (k === "wedRun" || mode !== 10) lastRun = () => f(...a); if (autoModel || brush !== "auto" || isVn($("modelId").value)) $("modelId").value = imageModel(); return f(...a); }; }
 // ---- Chạy qua đêm (Google Batch, nửa giá) ----
 const enqOld = window.enqueue;
 window.enqueue = function (p, t, fn) { const night = nightOn; if (!night) return enqOld(p, t, fn); let me; me = enqOld(p, t + " · qua đêm", (j, st) => { j.night = true; return fn(j, st); }); me.night = true; return me; };
@@ -124,7 +127,7 @@ async function nightPack(j, stage, p, o) {
   if (o.read !== "tat") { stage("Đọc ảnh"); note = await readPhoto(p, src, o.want, j.signal); }
   const q = { ...o, prompt: buildPrompt(o, note) + (await shotRule(src, o)) };
   if (sendFace) try { stage("Cắt mặt"); const f = await faceCrops(p); if (f.length) { q.samples = [...o.samples, ...f]; q.prompt += "\n\n" + f.length + " ảnh cuối là gương mặt thật của người trong ảnh chính, từ trái sang phải. Chỉ dùng để giữ nhận dạng."; } } catch {}
-  if (o.samples.length) { const s = await fitSamples(o.samples, src, o); if (s.some((x, i) => x !== o.samples[i])) { q.samples = [...s, ...q.samples.slice(o.samples.length)]; q.prompt += PADNOTE; } }
+  if (o.samples.length) await prepSamples(o, src, q);
   stage("Đóng gói"); p.layers[0].id ??= crypto.randomUUID();
   const keepO = Object.fromEntries(["title", "want", "rules", "finish", "engine", "face", "zone", "light", "force", "keepStrength", "gu", "clean", "strength", "only", "oldVeil", "auto", "softOnly", "lightOnly", "model", "res", "grade"].filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
   keepO.matted = true; keepO.free = freeShot(o);
@@ -176,6 +179,7 @@ async function connect() {
     modelIds = [...new Set([...modelIds, ...ids])]; t.push(ids.includes(NB3) ? "Google sẵn sàng" : "Google nhận khóa nhưng chưa thấy Nano Banana 3, kiểm tra thanh toán");
   } catch (e) { t.push(e.message); }
   if (ok()) { await $("loadModels").onclick(); t.push($("apiStatus").textContent.startsWith("OpenLux ") ? $("apiStatus").textContent : "OpenLux sẵn sàng"); }
+  if (vk()) try { t.push(await vnConnect()); } catch (e) { t.push(e.message); }
   s.textContent = t.join(" · ") || "Dán một khóa để bắt đầu."; quickModels(); savePrefs(); nightCheck(); showPrice?.();
 }
 window.generateBox = function () {
@@ -186,7 +190,7 @@ window.generateBox = function () {
     run(async () => {
       job.hidden = false; progressText.textContent = "Đang tạo ảnh…"; controller = new AbortController();
       try {
-        const pic = gem(m) ? await gemImage(await gcall(gRoute(m), { contents: [{ role: "user", parts: [{ text }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { imageSize: "2K", aspectRatio: ar } } }, controller.signal)) : await decode("data:image/png;base64," + (await openlux("images/generations", JSON.stringify({ model: m, prompt: text, n: 1, size: "auto" }), controller.signal)).data[0].b64_json);
+        const pic = isVn(m) ? await vnMake(text, ar, controller.signal) : gem(m) ? await gemImage(await gcall(gRoute(m), { contents: [{ role: "user", parts: [{ text }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { imageSize: "2K", aspectRatio: ar } } }, controller.signal)) : await decode("data:image/png;base64," + (await openlux("images/generations", JSON.stringify({ model: m, prompt: text, n: 1, size: "auto" }), controller.signal)).data[0].b64_json);
         photos.push(photo("Ảnh tạo mới.png", scalePic(pic).toDataURL())); await show(photos.length - 1);
       } finally { job.hidden = true; }
     });

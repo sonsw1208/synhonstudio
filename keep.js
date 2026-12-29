@@ -147,7 +147,7 @@ async function restoreFaces(res, origIm, o = {}) {
       if (dot(chips[i][0], chips[j][1]) + dot(chips[j][0], chips[i][1]) > dot(chips[i][0], chips[i][1]) + dot(chips[j][0], chips[j][1]) + 0.25)
         return { done: 0, notes: ["Hai người có vẻ bị đổi chỗ nên chưa ghép mặt. Hãy chạy lại hoặc bật Ép ghép mặt."] };
   }
-  let hair = null, done = 0;
+  let hair = null, done = 0, faceA = null, faceB = null; try { [faceA, faceB] = [await segment(orig, "face"), await segment(res, "face")]; } catch {}
   if (o.zone === "toc") try { hair = await segment(orig, "hair"); } catch {}
   for (const [a, b] of pairs) {
     const T = fitSim(RIGID.map((i) => a.pts[i]), RIGID.map((i) => b.pts[i]));
@@ -162,6 +162,12 @@ async function restoreFaces(res, origIm, o = {}) {
       const cx = (at(234)[0] + at(454)[0]) / 2, cy = (at(10)[1] + at(152)[1]) / 2;
       fillPoly(q, OVAL.map(at).map(([x, y]) => [cx + (x - cx) * 0.95, cy + (y - cy) * 0.95]));
     }
+    // Mép ghép nằm hẳn trong da, cách chân tóc một khoảng, để không thành quầng nhòe
+    if (faceA && faceB && !hair) for (const [z, t] of [[faceA, T.t.map((v) => v * k)], [faceB, null]]) {
+      const s = make(m.width, m.height), h = ctx(s); if (t) h.setTransform(...t); t ? h.drawImage(z, 0, 0, orig.width, orig.height) : h.drawImage(z, 0, 0, s.width, s.height);
+      const e = blurMask(s, b.w * k * 0.03), g2 = ctx(e), im = g2.getImageData(0, 0, e.width, e.height); for (let i = 3; i < im.data.length; i += 4) im.data[i] = Math.max(0, Math.min(255, (im.data[i] - 205) * 5.1)); g2.putImageData(im, 0, 0);
+      q.save(); q.globalCompositeOperation = "destination-in"; q.drawImage(e, 0, 0, m.width, m.height); q.restore();
+    }
     if (hair) {
       const z = make(m.width, m.height), h = ctx(z);
       h.setTransform(...T.t.map((v) => v * k)); h.drawImage(hair, 0, 0); h.resetTransform();
@@ -170,7 +176,7 @@ async function restoreFaces(res, origIm, o = {}) {
       R.addColorStop(0, "#000"); R.addColorStop(1, "transparent"); h.fillStyle = R; h.fillRect(0, 0, z.width, z.height);
       q.drawImage(z, 0, 0);
     }
-    await mergeZone(res, warped, blurMask(m, feather), { mode: "replace", light: LIGHT[o.light] ?? 0.65, strength: 1 });
+    await mergeZone(res, warped, blurMask(m, hair || !faceA ? feather : b.w * k * 0.018), { mode: "replace", light: LIGHT[o.light] ?? 0.65, strength: 1 });
     warped.width = 1; done++;
   }
   return { done, notes };
