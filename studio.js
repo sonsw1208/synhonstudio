@@ -114,29 +114,7 @@ async function addFile(f) {
       }
     return p;
   }
-  if (/\.(arw|cr[23]|dng|nef|raf|rw2|orf)$/i.test(f.name)) {
-    let raw = new RawReader();
-    try {
-      await raw.open(new Uint8Array(await f.arrayBuffer()), {
-        useCameraWb: true,
-        outputBps: 8,
-        outputColor: 1,
-      });
-      let a = await raw.imageData();
-      if (!a?.data || a.bits !== 8) throw Error("RAW không hỗ trợ");
-      let c = make(a.width, a.height),
-        d = ctx(c).createImageData(c.width, c.height);
-      for (let i = 0, j = 0; i < d.data.length; i += 4, j += a.colors) {
-        for (let k = 0; k < 3; k++)
-          d.data[i + k] = a.data[j + (a.colors === 1 ? 0 : k)];
-        d.data[i + 3] = 255;
-      }
-      ctx(c).putImageData(d, 0, 0);
-      return photo(f.name, c.toDataURL());
-    } finally {
-      raw._libraw?.delete?.();
-    }
-  }
+  if (/\.(arw|cr[23]|dng|nef|raf|rw2|orf)$/i.test(f.name)) return photo(f.name, await readRaw(f));
   if (!/^image\/(png|jpeg|webp)$/.test(f.type))
     throw Error("Định dạng không hỗ trợ");
   let src = await read(f);

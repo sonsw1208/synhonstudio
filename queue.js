@@ -17,6 +17,7 @@ function withEngine(j, fn) {
 function enqueue(p, title, fn) {
   const j = { id: ++jobSeq, p, title, fn, status: "queued", stage: "Đang chờ", ctl: new AbortController() };
   j.signal = j.ctl.signal;
+  if (p?.layers?.[p.pos] && p.tune) j.from = { src: topLayer(p).src, tune: [...p.tune], grade: p.grade && structuredClone(p.grade) };
   queueShut = false;
   jobs.push(j); pump();
   return j;
@@ -159,12 +160,69 @@ function zoneCheck() {
     if (!modal.open) showReading(p, zone);
   });
 }
-async function readPhoto(p, c, want, signal, fresh = false) {
-  const key = readMode + "|" + topLayer(p).src.length + "|" + want;
-  if (!fresh && p.reading && (p.reading.edited || p.reading.key === key)) return p.reading.text;
-  const text = readingText(await askVision(readerPrompt(readMode, want), [c], signal));
-  p.reading = { key, text };
-  return text;
+// Ghi chú đọc ảnh nằm trên chính lớp ảnh đã đọc, không gắn với yêu cầu: đổi phong cách bao nhiêu lần cũng chỉ đọc một lần
+const NEUTRAL = 'Ghi chú này dùng cho nhiều yêu cầu khác nhau, nên khóa phuong_an để chuỗi rỗng. Khóa dang phải tả thật kỹ dáng của riêng ảnh này, từng người một: đứng hay ngồi, hướng thân và vai, đầu nghiêng và quay về đâu, tay trái ở đâu, tay phải ở đâu, chân, hướng nhìn.';
+const reading1 = new WeakMap();
+// Tách ghi chú thành từng mục theo READ_KEYS
+function noteParts(t) {
+  const out = {}, names = Object.entries(READ_KEYS); let at = "";
+  for (const line of t.split("\n")) { const k = names.find(([, n]) => line.startsWith(n + ": ")); if (k) { at = k[0]; out[at] = line.slice(k[1].length + 2); } else if (at) out[at] += "\n" + line; }
+  return out;
+}
+const joinParts = (s, keys) => keys.filter((k) => s[k]?.trim()).map((k) => READ_KEYS[k] + ": " + s[k].trim()).join("\n");
+// Trả về ghi chú dùng lại được, hoặc null nếu phải gọi AI đọc
+function savedReading(p, l, how) {
+  const r = p.reading;
+  if (r?.edited) return r.text;
+  if (l.reads) return l.reads[how] ?? null;
+  if (r?.key?.startsWith(how + "|" + l.src.length + "|")) return r.text; // bản lưu kiểu cũ
+  // Lớp kết quả còn nguyên người và dáng, nhưng váy, phông, ánh sáng đã khác. Lớp nào đã đổi dáng thì phải đọc lại
+  for (let i = p.layers.indexOf(l); i > 0; i--) {
+    if (p.layers[i].newPose) return null;
+    const o = p.layers[i - 1].reads;
+    if (o) return joinParts(noteParts(o[how] ?? Object.values(o)[0]), ["nguoi", "dang"]) || null;
+  }
+  return null;
+}
+// Chọn phần ghi chú hợp với việc đang làm: đổi phông thì không dặn giữ phông cũ, đổi trang phục thì không dặn giữ váy cũ
+function fitNote(p, note, o) {
+  if (!note || p.reading?.edited || o.spot) return note;
+  const s = noteParts(note); if (!Object.keys(s).length) return note;
+  const L = [], add = (k, name = READ_KEYS[k]) => s[k]?.trim() && L.push(name + ": " + s[k].trim());
+  add("nguoi");
+  if (!freePose(o)) add("dang", "Dáng và tay của riêng ảnh này, giữ đúng");
+  if (!o.newWear) { add("vay"); add("voan"); }
+  if (o.exact) return L.join("\n"); // chép y hệt ảnh chuẩn: đồ, phụ kiện, phông đều theo ảnh chuẩn, không dặn giữ món cũ
+  if (o.scene) {
+    add("do_vat", "Đồ vật trong ảnh gốc (giữ món người đang đeo, đang cầm hoặc ở phía trước, trừ khi yêu cầu bảo bỏ; món thuộc phông cũ ở phía sau thì bỏ cùng phông)");
+    add("loi", "Lỗi cần sửa (bỏ qua lỗi của phông cũ)");
+  } else { add("anh_sang"); add("boi_canh"); add("do_vat"); add("loi"); }
+  return L.join("\n");
+}
+// Có phải trả tiền đọc ảnh cho lần chạy tới không
+const needRead = (p, how = readMode) => how !== "tat" && !!p && savedReading(p, topLayer(p), how) === null && !jobs.some((j) => j.edit && j.p === p && j.from?.src === topLayer(p).src && ["queued", "running"].includes(j.status));
+async function readPhoto(p, c, signal, how = readMode, l = topLayer(p), fresh = false) {
+  for (;;) {
+    const old = fresh ? null : savedReading(p, l, how), w = reading1.get(l);
+    if (old !== null) return old;
+    if (!w || w.how !== how) break;
+    // Lượt khác đang đọc đúng ảnh này: đợi dùng chung. Lượt đó hỏng thì tự đọc
+    try { return await w.job; } catch { if (signal.aborted) throw Error("Đã dừng"); }
+  }
+  const me = { how, job: (async () => readingText(await askVision(readerPrompt(how, "") + "\n" + NEUTRAL, [c], signal)))() };
+  reading1.set(l, me);
+  try {
+    const text = await me.job;
+    for (const x of new Set([l, ...p.layers.filter((x) => x.src === l.src)])) x.reads = { ...x.reads, [how]: text };
+    if (!p.reading?.edited || fresh) p.reading = { key: "", text };
+    autosaveSoon();
+    return text;
+  } finally { if (reading1.get(l) === me) reading1.delete(l); }
+}
+// Ảnh nguồn của một lượt là ảnh đang xem lúc bấm chạy, dù lượt trước đã thêm lớp kết quả lên trên
+function startOf(j, p) {
+  const f = j.from, i = f && topLayer(p).src !== f.src ? p.layers.findIndex((l) => l.src === f.src) : -1;
+  return i < 0 ? p : { name: p.name, layers: p.layers, pos: i, tune: f.tune, grade: f.grade };
 }
 function showReading(p, zone) {
   popup((zone ? "Lỗi trong vùng tô · " : "AI đọc ảnh · ") + p.name, '<p>Sửa lại nếu AI đọc sai. Bản đã sửa sẽ dùng cho các lần chạy sau của ' + (zone ? "đúng vùng tô này" : "ảnh này") + '.</p><textarea id="readEdit" style="height:330px"></textarea><div class="row"><button id="readAgain">Bỏ bản này, đọc lại khi chạy</button><button class="gold" id="readKeep">Dùng bản này</button></div>');
@@ -176,7 +234,7 @@ function showReading(p, zone) {
   }
   $("readEdit").value = p.reading?.text || "";
   $("readKeep").onclick = () => { p.reading = { key: "", edited: true, text: $("readEdit").value.trim() }; modal.close(); };
-  $("readAgain").onclick = () => { p.reading = undefined; modal.close(); };
+  $("readAgain").onclick = () => { p.reading = undefined; for (const l of p.layers) delete l.reads; modal.close(); };
 }
 function readNow() {
   if (!check()) return;
@@ -185,7 +243,7 @@ function readNow() {
   if (!needKey(true)) return;
   if (!confirm("Gửi ảnh đang xem đến OpenLux để đọc? Tốn một lượt gọi mô hình đọc ảnh.")) return;
   if (readMode === "tat") readMode = "ky";
-  enqueue(p, "AI đọc ảnh", async (j, stage) => { stage("Đang đọc ảnh"); await readPhoto(p, await full(p), prompts[mode] || "", j.signal, true); if (!modal.open) showReading(p); });
+  enqueue(p, "AI đọc ảnh", async (j, stage) => { stage("Đang đọc ảnh"); const l = topLayer(p); await readPhoto(p, await full(p), j.signal, readMode, l, true); if (!modal.open) showReading(p); });
 }
 function needKey(vision) {
   if (!$("keyInput").value.trim() || (vision && !$("visionId").value.trim())) { config.showModal(); $("apiStatus").textContent = $("keyInput").value.trim() ? "Chọn mô hình đọc ảnh, hoặc đặt AI đọc ảnh ở mức Tắt." : "Nhập khóa OpenLux trước."; return false; }
@@ -211,14 +269,14 @@ async function paintAI(c, o, signal, apiMask) {
 }
 async function upTo(j, pic, side, engine, stage) {
   if (Math.max(pic.width, pic.height) * 1.35 >= side) return pic; // phóng ít thì không cần mô hình
-  if (engine === "real") { stage("Upscale Real-ESRGAN"); return withEngine(j, () => enhance(pic, side)); }
+  if (engine === "real") { stage("Upscale Real-ESRGAN"); const up = asCanvas(await withEngine(j, () => enhance(pic, side))), z = stretch(pic, up.width, up.height), g = ctx(z); g.globalAlpha = 0.6; g.drawImage(up, 0, 0); return z; } // trộn với bản phóng thường để giữ vân phông, vải không bị nứt nét
   if (/^seed/.test(engine)) { stage("Upscale SeedVR2"); return withEngine(j, () => advancedImage(engine, pic, [2048, 4096, 6144, 8192].find((k) => k >= side) || 8192, seedOffload)); }
   return pic;
 }
 const GUARD = "Giữ đúng nhận dạng từng người: nét mặt, tỉ lệ khuôn mặt, nốt ruồi, tuổi, số người và vị trí trái phải. Phần không được nhắc tới thì giữ như ảnh gốc. Mọi đồ vật và đạo cụ đang có (hoa, bánh, đồ trên bàn, vật cầm tay) phải còn đủ, đúng chỗ, trừ khi yêu cầu nói rõ là bỏ. Không thêm chữ, logo hay viền.";
 function buildPrompt(o, reading) {
   if (o.raw) return o.want;
-  return [freeShot(o) || o.mask ? "Chỉnh ảnh đầu tiên." : "Chỉnh ảnh đầu tiên và trả về đúng khung hình đó: bốn mép ảnh cắt đúng chỗ cũ, người giữ đúng cỡ và vị trí, khoảng trống trên đầu và hai bên giữ nguyên.", o.want && "YÊU CẦU:\n" + o.want, o.rules && "THIẾT LẬP:\n" + o.rules, reading && "GHI CHÚ TỪ BƯỚC ĐỌC ẢNH (dùng để giữ đúng chi tiết và sửa lỗi, yêu cầu ở trên được ưu tiên):\n" + reading, o.refNote, GUARD].filter(Boolean).join("\n\n");
+  return [freeShot(o) || o.mask ? "Chỉnh ảnh đầu tiên." : "Chỉnh ảnh đầu tiên và trả về đúng khung hình đó: bốn mép ảnh cắt đúng chỗ cũ, người giữ đúng cỡ và vị trí, khoảng trống trên đầu và hai bên giữ nguyên.", o.want && "YÊU CẦU:\n" + o.want, o.rules && "THIẾT LẬP:\n" + o.rules, reading && "GHI CHÚ TỪ BƯỚC ĐỌC ẢNH (dùng để giữ đúng chi tiết và sửa lỗi, yêu cầu ở trên được ưu tiên):\n" + reading, o.refNote, o.exact ? GUARD.replace(/ Phần không được nhắc tới[^]*?nói rõ là bỏ\./, " Phông, nền, đồ đạc và vật bày phía sau của ảnh đầu tiên phải bỏ hết.") : GUARD].filter(Boolean).join("\n\n");
 }
 function padTo(c, pad, ratio) {
   let W = c.width * (1 + 2 * pad), H = c.height * (1 + 2 * pad);
@@ -345,9 +403,11 @@ async function finishImage(j, stage, p, src, pic, o) {
   if (j.signal.aborted) throw Error("Đã dừng");
   const res = stretch(pic, src.width * k, src.height * k), orig = await decode(p.layers[0].src);
   const same = !o.framed && !pic.reframed && Math.abs(orig.width / orig.height / (src.width / src.height) - 1) < 0.02;
+  // Mọi bản tạo cả ảnh đều lấy lại nét thật của tóc, da, tay, vải từ ảnh gốc. Chỗ AI đổi khác thì tự bỏ qua
+  if (same && ![o.exact, o.raw, o.mask, o.auto, o.only, o.softOnly, o.loops, o.lightOnly, freePose(o), pic.shot, pic.who].some(Boolean)) o = { ...o, keepZones: [...new Set([...(o.keepZones || []), "toc", ...(o.newWear ? [] : ["ren"]), "tay"])], quiet: !o.keepZones?.length };
   if (o.keepZones?.length) {
     if (!same) notes.push("Khung ảnh đã đổi nên không giữ chi tiết gốc");
-    else { const r = await keepDetails(res, orig, o.keepZones, { light: o.light, force: o.force, custom: o.keepMask, strength: o.keepStrength, stage }); notes.push(...r.notes); }
+    else { const r = await keepDetails(res, orig, o.keepZones, { light: o.light, force: o.force, custom: o.keepMask, strength: o.keepStrength, tight: o.quiet, stage }); if (!o.quiet) notes.push(...r.notes); }
   }
   if (o.face) { stage("Ghép mặt gốc"); const r = await restoreFaces(res, await faceFrom(orig, src), { zone: o.zone, light: o.light, force: o.force }); notes.push(...r.notes); }
   if (same && !o.mask && !o.raw && !o.loops) { stage("Làm sạch viền tóc"); try { await cleanHair(res, orig); } catch (e) { notes.push("Chưa làm sạch viền tóc: " + e.message); } }
@@ -355,9 +415,10 @@ async function finishImage(j, stage, p, src, pic, o) {
 }
 async function editJob(j, stage, p, o) {
   j.flow = true; j.step = 0;
-  let src = await full(p), m = o.mask, reading = "", framed = false;
-  if (!o.raw && (o.read !== "tat" || zoneEdited(p, o.spot))) { stage(o.spot ? "1 · AI đọc vùng tô" : "1 · AI đọc ảnh"); try { reading = o.spot ? await readZone(p, src, o.mask, o.spot, o.want, j.signal, o.read) : await readPhoto(p, src, o.want, j.signal); } catch (e) { if (j.signal.aborted || / (401|403) /.test(e.message)) throw e; msg("Không đọc được ảnh nên chạy bằng yêu cầu gốc: " + e.message); } }
-  const q = { ...o, prompt: buildPrompt(o, reading) };
+  const from = startOf(j, p), base0 = topLayer(from);
+  let src = await full(from), m = o.mask, reading = "", framed = false;
+  if (!o.raw && (o.read !== "tat" || zoneEdited(p, o.spot))) { stage(o.spot ? "1 · AI đọc vùng tô" : savedReading(p, base0, o.read) !== null ? "1 · Ảnh này đã đọc, dùng lại ghi chú" : "1 · AI đọc ảnh"); try { reading = o.spot ? await readZone(p, src, o.mask, o.spot, o.want, j.signal, o.read) : await readPhoto(p, src, j.signal, o.read, base0); } catch (e) { if (j.signal.aborted || / (401|403) /.test(e.message)) throw e; msg("Không đọc được ảnh nên chạy bằng yêu cầu gốc: " + e.message); } }
+  const q = { ...o, prompt: buildPrompt(o, fitNote(p, reading, o)) };
   if (!m) q.prompt += await shotRule(src, o);
   if (o.fix) q.prompt += "\n\nLẦN TRƯỚC BỊ LỖI, LẦN NÀY PHẢI TRÁNH: " + o.fix;
   if (sendFace && !o.raw && !o.split && !o.ready && !(m && /^gemini/.test(o.model))) try {
@@ -410,7 +471,8 @@ async function editJob(j, stage, p, o) {
   if (j.who) { qa.list.push("AI vẽ sai người hai lần, app đã giữ người thật của ảnh gốc và chỉ lấy phông mới. Trang phục chưa đổi"); j.who = false; }
   if (j.ring) { qa.list.push("AI vẽ gần hơn ảnh gốc, app đã giữ đúng khung và lấy phần viền từ ảnh gốc. Xem lại chỗ nối quanh mép"); j.ring = false; }
   p.qa = qa.list.length ? qa : undefined; j.warn = qa.bad;
-  await addLayer(p, o.title, c, m);
+  const had = new Set(p.layers); await addLayer(p, o.title, c, m);
+  if (freePose(o) || /Chỉnh dáng nhẹ/.test(o.rules || "")) for (const l of p.layers) if (!had.has(l)) l.newPose = true;
   if (notes.length) msg(p.name + ": " + notes.join(" · "));
   over.width = c.width = 1;
 }

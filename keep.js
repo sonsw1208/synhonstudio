@@ -63,7 +63,7 @@ async function mergeZone(res, orig, maskC, o) {
   const O = pixels(orig, x, y, w, h), R = pixels(res, x, y, w, h);
   const mk = Math.min(1, 1600 / Math.max(w, h)), mw = Math.max(1, Math.round(w * mk)), mh = Math.max(1, Math.round(h * mk)), mc = make(mw, mh);
   ctx(mc).drawImage(maskC, (-x * mw) / w, (-y * mh) / h, (res.width * mw) / w, (res.height * mh) / h);
-  const r = await fx("merge", { O, R, w, h, mask: alphaOf(mc), mw, mh, field: o.field || null, mode: o.mode, light: o.light, strength: o.strength, radius: o.radius }, [O.buffer, R.buffer]);
+  const r = await fx("merge", { O, R, w, h, mask: alphaOf(mc), mw, mh, field: o.field || null, mode: o.mode, light: o.light, strength: o.strength, radius: o.radius, tight: o.tight }, [O.buffer, R.buffer]);
   if (r.out && r.changed) ctx(res).putImageData(new ImageData(r.out, w, h), x, y);
   return r;
 }
@@ -185,10 +185,14 @@ async function restoreFaces(res, origIm, o = {}) {
 async function restoreHands(res, origIm, o = {}) {
   const orig = asCanvas(origIm), px = (l, c) => l.map((p) => p && [p.x * c.width, p.y * c.height]);
   const A = (await keypoints(orig, true)).map((l) => px(l, orig)), B = (await keypoints(res, true)).map((l) => px(l, res));
+  let skin = null; try { skin = await segment(orig, "skin"); } catch {}
   const used = new Set(), sx = res.width / orig.width, sy = res.height / orig.height; let done = 0, miss = 0;
   for (const a of A) {
+    if (o.skip?.some((v) => Math.hypot(v[0] - a[0][0], v[1] - a[0][1]) < orig.width * 0.01)) { done++; continue; }
     let best = null;
     B.forEach((b, j) => { if (used.has(j)) return; const T = fitSim(a, b), s = Math.hypot(b[0][0] - b[9][0], b[0][1] - b[9][1]) || 1, far = Math.hypot(a[9][0] * sx - b[9][0], a[9][1] * sy - b[9][1]) / s; if (far < 3 && (!best || T.err / s < best.e)) best = { T, e: T.err / s, j, s }; });
+    // Cắt rời được bàn tay thì thay hẳn tay AI, không chồng hai lớp ngón lên nhau
+    if (best && best.e < 0.5 && !A.some((v) => v !== a && Math.hypot(v[9][0] - a[9][0], v[9][1] - a[9][1]) < Math.hypot(a[0][0] - a[9][0], a[0][1] - a[9][1]) * 1.6)) { let r = null; try { r = await putHand(res, orig, a, B[best.j]); } catch (e) { console.warn(e); } if (r) { used.add(best.j); done++; continue; } }
     if (!best || (best.e > 0.16 && !o.force)) { miss++; continue; }
     used.add(best.j);
     const warped = make(res.width, res.height), g = ctx(warped); g.imageSmoothingQuality = "high"; g.setTransform(...best.T.t); g.drawImage(orig, 0, 0);
@@ -196,7 +200,9 @@ async function restoreHands(res, origIm, o = {}) {
     q.fillStyle = q.strokeStyle = "#f00"; q.lineCap = q.lineJoin = "round"; q.lineWidth = best.s * k * 0.34;
     fillPoly(q, [0, 1, 5, 9, 13, 17].map((i) => p[i]));
     for (const s of [[0, 1, 5, 9, 13, 17, 0], [1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]]) { q.beginPath(); s.forEach((i, n) => (n ? q.lineTo(...p[i]) : q.moveTo(...p[i]))); q.stroke(); }
-    await mergeZone(res, warped, blurMask(m, best.s * k * 0.05), { mode: "replace", light: LIGHT[o.light] ?? 0.65, strength: 1 });
+    // Chỉ lấy phần da, lùi vào trong mép: phông và vải cũ quanh ngón tay không theo sang ảnh mới
+    if (skin) { const z = make(m.width, m.height), h = ctx(z); h.setTransform(...best.T.t.map((v) => v * k)); h.drawImage(skin, 0, 0, orig.width, orig.height); const e = blurMask(z, best.s * k * 0.05), G = ctx(e), im = G.getImageData(0, 0, e.width, e.height); for (let i = 3; i < im.data.length; i += 4) im.data[i] = Math.max(0, Math.min(255, (im.data[i] - 150) * 2.6)); G.putImageData(im, 0, 0); q.globalCompositeOperation = "destination-in"; q.drawImage(e, 0, 0); q.globalCompositeOperation = "source-over"; }
+    await mergeZone(res, warped, blurMask(m, best.s * k * (skin ? 0.02 : 0.05)), { mode: "replace", light: LIGHT[o.light] ?? 0.65, strength: 1 });
     warped.width = 1; done++;
   }
   return { done, notes: miss ? [miss + " bàn tay đổi dáng nên giữ tay AI"] : A.length ? [] : ["Không thấy bàn tay"] };
@@ -219,6 +225,10 @@ async function zoneMask(kind, res, custom) {
   return m;
 }
 // res: canvas ảnh AI (bị sửa trực tiếp), kinds: danh sách khoá trong KEEP
+// Thu mặt nạ vào trong mép để không in vệt sáng ra da và phông
+function shrinkMask(m) {
+  const e = blurMask(limit(m, 1600), 7), g = ctx(e), d = g.getImageData(0, 0, e.width, e.height); for (let i = 3; i < d.data.length; i += 4) d.data[i] = Math.max(0, Math.min(255, (d.data[i] - 140) * 2.6)); g.putImageData(d, 0, 0); return e;
+}
 async function keepDetails(res, origIm, kinds, o = {}) {
   const notes = [], need = kinds.filter((k) => k !== "tay"), orig = need.length ? stretch(origIm, res.width, res.height) : null;
   let field = null, done = 0;
@@ -230,8 +240,8 @@ async function keepDetails(res, origIm, kinds, o = {}) {
     if (!m) { notes.push("Không tìm thấy vùng: " + KEEP[k]); continue; }
     field ??= await flowOf(res, orig);
     const whole = ["hoatai", "vuongmien", "vung"].includes(k);
-    const r = await mergeZone(res, orig, k === "khop" ? m : blurMask(m, Math.max(m.width, m.height) * 0.004), {
-      field, mode: whole ? "replace" : "detail", light: LIGHT[o.light] ?? 0.65, strength: o.strength ?? 0.9, radius: k === "da" ? 1.2 * unit : 2.4 * unit,
+    const r = await mergeZone(res, orig, k === "khop" ? m : o.tight ? shrinkMask(m) : blurMask(m, Math.max(m.width, m.height) * 0.004), {
+      field, mode: whole ? "replace" : "detail", light: LIGHT[o.light] ?? 0.65, strength: o.strength ?? 0.9, radius: k === "da" ? 1.2 * unit : 2.4 * unit, tight: o.tight,
     });
     if (r.changed) done++;
     else notes.push(KEEP[k] + " không khớp với ảnh gốc nên giữ bản AI");

@@ -43,7 +43,8 @@ Kho phong cách của riêng bạn, bấm Phong cách để mở.
 Thêm: bấm Thêm phong cách, chọn ảnh, kéo ảnh vào hoặc Ctrl V. Đặt tên, tả phông và ánh sáng, hoặc bấm AI viết mô tả từ ảnh rồi đọc lại.
 Mục: bấm Thêm mục để tạo Ảnh cưới, Kỷ yếu, Áo dài... Chọn một mục thì hiện nút đổi tên và xóa. Phong cách thêm khi đang mở mục nào thì vào mục đó, chuyển mục bằng nút sửa.
 Sửa, nhân bản, xóa: các nút tròn cạnh tên phong cách. Xóa nhầm thì bấm Hoàn tác, chỉ giữ được mẫu xóa gần nhất và mất khi tắt app.
-Dùng phong cách này: app viết sẵn yêu cầu. Trang phục khách được giữ, muốn đổi thì bật Đổi cả trang phục.
+Dùng phong cách này: app viết sẵn yêu cầu. Bộ đồ chọn riêng ở hàng Kèm bộ đồ, dùng cùng phong cách: Giữ đồ khách, Đồ tách, hoặc bộ bạn tải lên (chưa tách thì có ô Đồ của mẫu). Chọn xong phong cách vẫn đổi được bộ đồ ngay ở cột phải.
+Tách đồ từ ảnh mẫu: AI tách quần áo, phụ kiện của người mẫu ra ảnh nền trắng, tốn một lượt vẽ, làm một lần rồi lưu mãi trong phong cách đó. AI trả nhầm ảnh người mẫu thì app tự tách lại một lần (thêm một lượt vẽ), vẫn sai thì báo và không lưu. Tách đồ cả mục thì làm cho mọi mẫu chưa có trong mục đang xem, bấm lại để dừng. Tải bộ đồ lên để dùng đồ của bạn, mỗi phong cách giữ tối đa 12 bộ.
 Chỉ áp màu của mẫu: không cần AI, miễn phí, có thanh kéo mức phối.
 
 TRÊN MÁY (kéo xuống trong Sửa, miễn phí)
@@ -56,6 +57,20 @@ MÀU AI
 Chọn một gu, chọn màu phông nếu cần, bấm Chỉnh ảnh. Bật "Giữ nguyên nét ảnh gốc" thì chỉ lấy ánh sáng và màu từ AI.
 Chọn hiệu ứng thêm thì ảnh được AI vẽ lại, mục giữ nét tự tắt.
 Ưng một ảnh thì bấm "Lấy màu ảnh này áp cả bộ" để làm các ảnh còn lại miễn phí.
+
+LÀM CẢ BỘ GIỐNG HỆT MỘT ẢNH
+Ưng một ảnh thì mở ảnh đó, giữ Ctrl bấm chọn các ảnh khác, bấm "Làm ... ảnh giống hệt ảnh này" (cũng có trong Cả bộ).
+Đồ, phụ kiện, phông, ánh sáng theo ảnh đang xem. Người, tóc, dáng theo từng ảnh gốc. Mỗi ảnh tốn hai lượt vẽ (mặc đồ, đeo phụ kiện cho khớp đầu thật), thêm một lượt cho mỗi bàn tay không chạm mặt (làm liền vết ghép, đeo đồng hồ đúng một tay như ảnh mẫu), thêm lượt nếu AI giữ phông cũ, sai khung, sai tỉ lệ cơ thể hoặc quên phụ kiện (app tự kiểm và sửa).
+App đo vai, tay và thân theo khớp xương, không tính quần áo, lệch quá 4% thì tự nắn. Hông bị váy che nên không chấm.
+Bàn tay lấy từ ảnh chụp thật. Ảnh AI nào hỏng ngón tay, kể cả ảnh mẫu, thì mở ảnh đó rồi bấm "Thay bàn tay thật của ảnh gốc": chạy trên máy, không tốn lượt vẽ, tạo thành một lớp mới.
+AI tách bộ đồ và phụ kiện ra một ảnh nền trắng, và lấy riêng tấm phông trống, tốn thêm hai lượt vẽ cho mỗi ảnh mẫu, sau đó dùng lại. Nút "Xem ảnh tách đồ" nằm trong hộp giá, sai món nào thì bấm tách lại.
+Cách ghép đồ chọn trong hộp giá:
+- AI ghép từ ảnh tách đồ: nên dùng. AI mặc bộ đồ đã tách lên người, liền lạc, họa tiết bám sát ảnh mẫu.
+- Dán đồ thật (thử nghiệm): sau khi AI vẽ, app đưa áo, váy, dây chuyền thật của ảnh mẫu vào. Chỉ hợp khi dáng gần giống nhau, dáng khác dễ lệch vải.
+Cả hai cách đều giữ mặt, tóc, tay của ảnh gốc.
+
+GIỮ NÉT
+AI trả ảnh nhỏ hơn ảnh gốc. App làm nét bằng Real-ESRGAN rồi lấy lại nét thật của mặt, tóc, tay từ ảnh gốc, mỗi ảnh lâu thêm chừng một phút. Muốn nhanh hơn thì chọn Không ở mục Làm nét bằng.
 
 KHO MODEL (Sửa > Trên máy > Kho model)
 ViTMatte 104 MB: viền tóc, voan mịn. Nên tải.

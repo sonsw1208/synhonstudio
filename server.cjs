@@ -13,6 +13,7 @@ const prefix = "/" + crypto.randomUUID() + "/",
     "local.js",
     "models/mesh.task",
     "models/hand.task",
+    "models/pose.task",
     "segment.js",
     "segment.tflite",
     "detect.tflite",
@@ -31,6 +32,10 @@ const prefix = "/" + crypto.randomUUID() + "/",
     "psd.js",
     "zip.js",
     "raw.js",
+    "raw/index.js",
+    "raw/worker.js",
+    "raw/pixel.js",
+    "raw/libraw.wasm",
   ]),
   mime = {
     wasm: "application/wasm",
@@ -143,6 +148,18 @@ async function more(req, route, send) {
     put(path.join(mine, "mau.json"), JSON.stringify(list));
     return send(201, JSON.stringify({ id }));
   }
+  // Các bộ đồ của một phong cách: tách từ ảnh mẫu hoặc tải lên
+  if ((m = /^mau\/do\/([0-9a-f-]{36})\.jpg$/.exec(route)) && UUID.test(m[1]) && !post) { const f = path.join(mine, "Do", m[1] + ".jpg"); return fs.existsSync(f) ? send(200, fs.readFileSync(f), "image/jpeg") : send(404); }
+  if (/^mau\/do(\/xoa)?$/.test(route) && post) {
+    const d = JSON.parse(await body(req, 20e6)), list = mineList(), look = list.find((x) => x.id === d.look); if (!look) return send(404); look.outfits = look.outfits || [];
+    if (route === "mau/do") {
+      if (typeof d.img !== "string" || !/^data:image\/jpeg;base64,/.test(d.img) || look.outfits.length >= 12) return send(400);
+      const id = crypto.randomUUID(); fs.mkdirSync(path.join(mine, "Do"), { recursive: true }); put(path.join(mine, "Do", id + ".jpg"), Buffer.from(d.img.split(",")[1], "base64"));
+      look.outfits.push({ id, name: String(d.name || "Bộ đồ").slice(0, 60), src: d.src === "tach" ? "tach" : "tai", time: Date.now() });
+    } else { if (!look.outfits.some((x) => x.id === d.id)) return send(404); look.outfits = look.outfits.filter((x) => x.id !== d.id); }
+    put(path.join(mine, "mau.json"), JSON.stringify(list)); if (route !== "mau/do") fs.rmSync(path.join(mine, "Do", d.id + ".jpg"), { force: true });
+    return send(201, JSON.stringify(look.outfits));
+  }
   // Các mục của kho phong cách, giữ cả mục đang trống. Đổi tên mục thì đổi luôn các mẫu bên trong
   if (route === "mau/muc" && !post) { try { return send(200, fs.readFileSync(path.join(mine, "muc.json"))); } catch { return send(200, '["Chân dung studio"]'); } }
   if (route === "mau/muc" && post) {
@@ -154,9 +171,9 @@ async function more(req, route, send) {
   }
   if (route === "mau/xoa" && post) {
     const { id } = JSON.parse(await body(req, 1000)), list = mineList();
-    if (!list.some((x) => x.id === id)) return send(404);
+    const gone = list.find((x) => x.id === id); if (!gone) return send(404);
     put(path.join(mine, "mau.json"), JSON.stringify(list.filter((x) => x.id !== id)));
-    fs.rmSync(path.join(mine, id + ".jpg"), { force: true });
+    fs.rmSync(path.join(mine, id + ".jpg"), { force: true }); for (const x of gone?.outfits || []) if (UUID.test(x.id)) fs.rmSync(path.join(mine, "Do", x.id + ".jpg"), { force: true });
     return send(200, "{}");
   }
   if (route === "cuoi" && !post) return send(200, JSON.stringify(capList()));
@@ -221,6 +238,9 @@ const server = http.createServer(async (req, res) => {
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",
+        // Bộ giải mã RAW chạy đa luồng cần trang được cách ly
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Embedder-Policy": "require-corp",
         "Content-Security-Policy":
           "default-src 'self'; worker-src 'self' blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
       });

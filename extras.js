@@ -21,7 +21,7 @@ $("loadModels").onclick = async () => {
 // Dữ liệu dự án cũ hoặc từ tệp ngoài được làm sạch trước khi hiển thị
 const cleaned = new WeakSet(), showOld = window.show;
 window.show = function (i) {
-  for (const p of photos) if (!cleaned.has(p)) { cleaned.add(p); p.grade = cleanGrade(p.grade); if (p.reading && typeof p.reading.text !== "string") p.reading = undefined; if (!Array.isArray(p.qa?.list)) p.qa = undefined; if (!["giu", "bo"].includes(p.flag)) p.flag = undefined; if (typeof p.lastPrompt !== "string") delete p.lastPrompt; for (const l of p.layers) if (l.mask && !/^data:image\/png;base64,/.test(l.mask)) delete l.mask; }
+  for (const p of photos) if (!cleaned.has(p)) { cleaned.add(p); p.grade = cleanGrade(p.grade); if (p.reading && typeof p.reading.text !== "string") p.reading = undefined; if (!Array.isArray(p.qa?.list)) p.qa = undefined; if (!["giu", "bo"].includes(p.flag)) p.flag = undefined; if (typeof p.lastPrompt !== "string") delete p.lastPrompt; for (const l of p.layers) if (l.reads && !Object.values(l.reads).every((t) => typeof t === "string")) delete l.reads; for (const l of p.layers) if (l.mask && !/^data:image\/png;base64,/.test(l.mask)) delete l.mask; }
   autosaveSoon();
   return showOld(i);
 };

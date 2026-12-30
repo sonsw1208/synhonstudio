@@ -86,7 +86,7 @@ window.needKey = function (vision) {
 function openKeys() { if (modal.open) modal.close(); if (!config.open) config.showModal(); $(brush === "apivn" ? "vKey" : gk() || !ok() ? "gKey" : "keyInput").focus(); }
 for (const k of ["gKey", "keyInput", "vKey"]) $(k).addEventListener("focus", (e) => e.target.select());
 // ---- Hộp giá tiền: chạy ngay hoặc qua đêm ----
-window.askCost = function (n, per, reads, samples) {
+window.askCost = function (n, per, reads, samples, again = 0) {
   if (costOK) { costOK = false; return true; }
   const m = imageModel(), size = mode === 10 ? 2048 : +res || 2048, usd = priceOf(n, reads, size, m), night = m === NB3 && gk() && !($("region")?.checked && mode !== 10) && !(mode === 12 || +frameRatio) && mode !== 14;
   popup("", '<div class="cost"><img src="ui/may-anh.png" alt=""><b id="cN"></b><span id="cM"></span></div><button class="gold big" id="cNow"></button><button class="big night" id="cNight"></button><small id="cNote"></small><button id="cKey">Đổi khóa</button>');
@@ -94,7 +94,8 @@ window.askCost = function (n, per, reads, samples) {
   $("cN").textContent = n + " ảnh"; $("cM").textContent = modelName(m) + (samples ? " · " + samples + " ảnh mẫu" : "");
   $("cNow").innerHTML = "<span>Chạy ngay</span><b></b>"; $("cNow").lastChild.textContent = usd ? "≈ " + dong(usd) : "theo giá OpenLux";
   $("cNight").hidden = !night; $("cNight").innerHTML = ic("moon-star") + "<span>Qua đêm</span><b></b>"; $("cNight").lastChild.textContent = usd ? "≈ " + dong(priceOf(n, 0, size, m) / 2 + reads * 0.003) : "";
-  $("cNote").textContent = "Ảnh được gửi tới " + ({ google: "Google", apivn: "APIVN và nhà cung cấp phía sau họ" }[via(m)] || "OpenLux") + (reads && via(readModel()) === "google" && via(m) !== "google" ? ", bước đọc ảnh gửi tới Google" : "") + ". Giá ước tính, chưa tính lần chạy lại.";
+  const said = [reads && "AI đọc riêng " + Math.min(reads, n) + " ảnh", again && again + " ảnh đã đọc rồi, dùng lại ghi chú riêng của ảnh đó"].filter(Boolean).join(", ");
+  $("cNote").textContent = (said && qaMode !== "ai" ? said[0].toUpperCase() + said.slice(1) + ". " : "") + "Ảnh được gửi tới " + ({ google: "Google", apivn: "APIVN và nhà cung cấp phía sau họ" }[via(m)] || "OpenLux") + (reads && via(readModel()) === "google" && via(m) !== "google" ? ", bước đọc ảnh gửi tới Google" : "") + ". Giá ước tính, chưa tính lần chạy lại.";
   const go = (x) => () => { nightOn = x; costOK = true; modal.close(); lastRun?.(); costOK = nightOn = false; };
   $("cNow").onclick = go(false); $("cNight").onclick = go(true);
   return false;
@@ -123,9 +124,9 @@ window.editJob = async function (j, stage, p, o) {
   if (err) throw err;
 };
 async function nightPack(j, stage, p, o) {
-  let note = ""; const src = await full(p);
-  if (o.read !== "tat") { stage("Đọc ảnh"); note = await readPhoto(p, src, o.want, j.signal); }
-  const q = { ...o, prompt: buildPrompt(o, note) + (await shotRule(src, o)) };
+  let note = ""; const from = startOf(j, p), src = await full(from);
+  if (o.read !== "tat") { stage("Đọc ảnh"); note = await readPhoto(p, src, j.signal, o.read, topLayer(from)); }
+  const q = { ...o, prompt: buildPrompt(o, fitNote(p, note, o)) + (await shotRule(src, o)) };
   if (sendFace) try { stage("Cắt mặt"); const f = await faceCrops(p); if (f.length) { q.samples = [...o.samples, ...f]; q.prompt += "\n\n" + f.length + " ảnh cuối là gương mặt thật của người trong ảnh chính, từ trái sang phải. Chỉ dùng để giữ nhận dạng."; } } catch {}
   if (o.samples.length) await prepSamples(o, src, q);
   stage("Đóng gói"); p.layers[0].id ??= crypto.randomUUID();

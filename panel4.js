@@ -158,15 +158,16 @@ function weddingPanel() {
 function askCost(n, perEdit, reads, samples) {
   return confirm("Gửi " + n + " ảnh" + (samples ? " cùng " + samples + " ảnh mẫu" : "") + " đến OpenLux bằng khóa của bạn?\n\nTối thiểu " + n * perEdit + " lượt vẽ" + (reads ? " và " + reads + " lượt đọc ảnh" : "") + ". Có thể phát sinh phí.");
 }
-const willRead = (list, o) => (qaMode === "ai" && !o.raw ? list.length : 0) + (o.read === "tat" || o.raw ? 0 : list.filter((p) => (o.spot ? !zoneEdited(p, o.spot) : !p.reading?.edited)).length);
+const willRead = (list, o) => (qaMode === "ai" && !o.raw ? list.length : 0) + (o.read === "tat" || o.raw ? 0 : list.filter((p) => (o.spot ? !zoneEdited(p, o.spot) : needRead(p, o.read))).length);
+const readBefore = (list, o) => (o.read === "tat" || o.raw || o.spot ? 0 : list.filter((p) => !needRead(p, o.read)).length);
 function wedRun(list) {
   if (!current()) return msg("Hãy mở ảnh trước");
   if (!list.length) return msg("Không còn ảnh chưa làm. Chọn ảnh bằng Ctrl hoặc Shift để làm lại.");
   if (!needKey(readMode !== "tat")) return;
   const s = wed.preset[0] === "@" ? [wed.preset.slice(1), "", custom[wed.preset.slice(1)]] : WED[wed.preset];
   const o = { title: s[0], want: s[2] + (wed.extra?.trim() && wed.extra !== s[2] ? "\nYêu cầu thêm, ưu tiên cao nhất: " + wed.extra.trim() : ""), rules: wed.scen ? scenarioRules() : "", model: $("modelId").value.trim(), grade: $("grade").value, res: 2048, samples: [], read: readMode, finish: +wed.size, engine: wed.engine, face: wed.face, zone: faceZone, light: faceLight, force: faceForce, keepZones: [...wed.keepz], clean: autoClean, gu: wed.gu && gus[wed.gu - 1] ? { g: gus[wed.gu - 1], k: guForce } : null };
-  if (!askCost(list.length, 1, willRead(list, o), 0)) return;
-  for (const p of list) enqueue(p, s[0], (j, st) => editJob(j, st, p, o));
+  if (!askCost(list.length, 1, willRead(list, o), 0, readBefore(list, o))) return;
+  for (const p of list) enqueue(p, s[0], (j, st) => editJob(j, st, p, o)).edit = true;
 }
 // ---- Bảng chung ----
 const panelOld = window.panel;
@@ -210,20 +211,20 @@ window.aiRun = function (list) {
   // Người mẫu trong ảnh mẫu được che trước khi gửi: "all" cả người, "dau" chỉ đầu tóc vì còn cần xem trang phục
   const hideRef = freePose({ rules: toolRules() }) || mode === 5 || mode === 13 || (mode === 6 && k.viec === "voan") || ((mode === 4 || mode === 8) && k.voan) ? "" : mode === 3 || mode === 6 || ((mode === 4 || mode === 8) && (k.trangphuc || k.tone === "Theo ảnh mẫu")) || (mode === 9 && k.tp) ? "dau" : "all";
   const o = {
-    hide: [...refs.map(() => hideRef), ...styleRefs.map(() => "all"), ...syncRefs.map(() => "")],
-    title: modes[mode], raw, want: raw ? prompts[14] : [regionText, regionMode === "yeucau" || !local ? prompts[mode] : ""].filter(Boolean).join("\n"),
+    hide: [...refs.map((f) => wearHide(f) ?? hideRef), ...styleRefs.map(() => "all"), ...syncRefs.map(() => "")],
+    title: modes[mode], raw, scene: !local && [4, 7, 8].includes(mode), newWear: !local && (mode === 4 || mode === 8) && !!k.trangphuc, want: raw ? prompts[14] : [regionText, regionMode === "yeucau" || !local ? prompts[mode] : ""].filter(Boolean).join("\n"),
     rules: [toolRules(), scenarioRules()].filter(Boolean).join("\n"),
-    refNote: note.length ? "Các ảnh sau ảnh chính theo thứ tự: " + note.join("; ") + ". Không chép người, chữ hay logo từ các ảnh này." : "",
+    refNote: note.length ? "Các ảnh sau ảnh chính theo thứ tự: " + note.join("; ") + ". Không chép người, chữ hay logo từ các ảnh này." + (refs.some((f) => wearRefs.has(f)) ? " Riêng ảnh bộ đồ thì giữ đúng chữ và hình in trên vải." : "") : "",
     model: $("modelId").value.trim(), grade: $("grade").value, res: +res, samples: [], read: raw ? "tat" : readMode,
     pad: mode === 12 ? +$("padSize").value : 0, ratio: mode === 3 || mode === 13 ? +frameRatio : 0,
     mask: local ? softened(+$("feather").value) : null, spot: local ? zoneKey() : null, clean: !raw && autoClean, split: local && splitZones,
     auto: local ? "" : mode === 5 ? (k.viec === "da" ? k.vungda : k.viec === "makeup" ? "mat" : k.viec === "toc" ? "toc" : "") : "",
     only: local ? "" : mode === 6 && k.viec === "vay" && k.chi ? "vay" : mode === 6 && k.viec === "voan" && k.chivoan ? "voan" : mode === 5 && k.viec === "kieutoc" ? "toc" : mode === 3 && fiveDress() ? "vay" : "", oldVeil: !!k.voancu,
-    softOnly: mode === 5 && !local, strength: +$("strength").value / 100, finish: +finish, engine: $("postModel")?.value || "",
+    softOnly: mode === 5 && !local, strength: +$("strength").value / 100, finish: +finish, engine: $("postModel")?.value ?? held.postModel,
     lightOnly: ((mode === SM && netOn()) || (mode === 3 && fiveNet())) && !local, face: mode === SM ? !netOn() : keep && !(mode === 3 && fiveNet()), zone: faceZone, light: faceLight, force: faceForce, keepZones: [...keepSet], keepMask: marked ? blurMask(scalePic(mask), 3) : null,
   };
-  if (!askCost(list.length, 1, willRead(list, o), files.length)) return;
+  if (!askCost(list.length, 1, willRead(list, o), files.length, readBefore(list, o))) return;
   const prep = (async () => { for (const f of files) { let c = limit(await decode(await read(f)), 1536); if (flip && refs.includes(f)) { const z = make(c.width, c.height), g = ctx(z); g.translate(z.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); c = z; } o.samples.push(await toBlob(c, "image/jpeg")); } })();
   prep.catch(() => {});
-  for (const p of list) enqueue(p, o.title, async (j, st) => { await prep; await editJob(j, st, p, o); });
+  for (const p of list) enqueue(p, o.title, async (j, st) => { await prep; await editJob(j, st, p, o); }).edit = !o.raw && !o.spot && o.read !== "tat";
 };

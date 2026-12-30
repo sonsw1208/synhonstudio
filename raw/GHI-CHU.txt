@@ -1,0 +1,3 @@
+Bộ giải mã RAW: libraw-wasm 1.6.0 (giấy phép ISC), https://github.com/ybouane/LibRaw-Wasm
+Bên trong là LibRaw (giấy phép LGPL 2.1 hoặc CDDL 1.0), https://www.libraw.org
+index.js, worker.js, libraw.wasm là tệp gốc của gói, chỉ bỏ dòng sourceMappingURL. pixel.js là của Synhon Studio.

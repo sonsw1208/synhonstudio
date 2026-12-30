@@ -264,7 +264,7 @@ function grid(a, gw, gh, u, v) {
 // Trộn ảnh gốc O vào ảnh AI R.
 //  detail  : chỉ đưa chi tiết nhỏ (sợi ren, vân vải, tóc) của ảnh gốc, giữ màu và sáng của ảnh AI
 //  replace : thay hẳn vùng bằng ảnh gốc, kéo ánh sáng theo ảnh AI ở mức "light"
-function merge({ O, R, w, h, mask, mw, mh, field, mode, light = 0.65, strength = 1, radius = 2 }) {
+function merge({ O, R, w, h, mask, mw, mh, field, mode, light = 0.65, strength = 1, radius = 2, tight }) {
   const F = field;
   let score = 1;
   if (F) {
@@ -317,7 +317,7 @@ function merge({ O, R, w, h, mask, mw, mh, field, mode, light = 0.65, strength =
       for (let y = top; y < Math.min(h, top + S); y++) for (let x = 0; x < w; x++) {
         const m = grid(mask, mw, mh, x / w, y / h) / 255;
         if (m < 0.01) continue;
-        const cf = F ? clamp((grid(F.cf, F.gw, F.gh, x / w, y / h) - 0.55) / 0.3, 0, 1) : 1;
+        const cf = F ? clamp((grid(F.cf, F.gw, F.gh, x / w, y / h) - (tight ? 0.7 : 0.55)) / (tight ? 0.2 : 0.3), 0, 1) : 1;
         if (!cf) continue;
         const k = (y - y0) * w + x, z = (y * w + x) * 4, g = clamp((A[k] + 20) / (C[k] + 20), 0.6, 1.6);
         const v = m * cf * strength * clamp((a[k] - A[k]) / g - (b[k] - C[k]), -60, 60);

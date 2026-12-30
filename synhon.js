@@ -8,7 +8,7 @@ const GROUPS = [
 const HINT = { 3: "Bạn muốn đổi gì?", 4: "Tả nền mới…", 5: "Ghi thêm nếu cần…", 6: "Tả váy hoặc voan…", 7: "Tả phông…", 8: "Tả concept…", 9: "Để trống cũng được", 11: "Tả hiệu ứng…", 12: "Phần mở thêm có gì?", 13: "Bạn muốn gì?", 14: "Câu lệnh gửi nguyên văn…", 15: "Ghi thêm nếu cần…" };
 // Công cụ không còn nút riêng, chỉ mở khi chọn một Phong cách
 const STYLE = { 4: "Nền", 5: "Kiểu tóc", 6: "Trang phục", 7: "Phông", 8: "Concept", 11: "Hiệu ứng", 13: "Tự do" };
-let group = "sua", sec = ""; const lastMode = {}, held = {};
+let group = "sua", sec = ""; const lastMode = {}, held = { postModel: "real" };
 for (const [id, n] of [["nightBtn", "moon-star"], ["openBtn", "folder-open"], ["setBtn", "settings-2"], ["addBtn", "plus"], ["allBtn", "copy-check"], ["cullBtn", "eye"], ["delBtn", "trash-2"]]) { $(id).innerHTML = ic(n); $(id).setAttribute("aria-label", $(id).title); }
 $("outBtn").innerHTML = ic("download") + "<span>Xuất</span>";
 document.querySelector("#saveBox .x").innerHTML = ic("x");
@@ -31,13 +31,13 @@ function paintDock() {
 function setPanel() {
   leavePair(); mask.hidden = true; tools.replaceChildren(); $("gradeBox") && ($("gradeBox").hidden = true); paintDock();
   const t = document.createElement("div"); t.className = "tiles tall"; const n = selection.size || photos.length;
-  for (const [icon, name, fn] of [["eye", "Lọc ảnh", cullBox], ["palette", "Gu và đồng bộ màu", guBox], ["copy-check", selection.size ? "Bỏ chọn " + n + " ảnh" : "Chọn cả bộ", () => { selectSet(); setPanel(); }], ["list-checks", "Chọn ảnh chưa làm", () => { selection.clear(); photos.forEach((p) => p.layers.length === 1 && selection.add(p)); renderList(); setPanel(); }], ["image-plus", "Tạo ảnh mới", generateBox], ["sparkles", "Phong cách", () => openLooks()], ["image-upscale", "Phóng nét cả bộ", () => openPage("phong")]]) { const b = btn("", fn); b.innerHTML = ic(icon) + "<span>" + name + "</span>"; t.append(b); }
+  for (const [icon, name, fn] of [["eye", "Lọc ảnh", cullBox], ["copy", "Làm giống hệt ảnh đang xem", copyExact], ["palette", "Gu và đồng bộ màu", guBox], ["copy-check", selection.size ? "Bỏ chọn " + n + " ảnh" : "Chọn cả bộ", () => { selectSet(); setPanel(); }], ["list-checks", "Chọn ảnh chưa làm", () => { selection.clear(); photos.forEach((p) => p.layers.length === 1 && selection.add(p)); renderList(); setPanel(); }], ["image-plus", "Tạo ảnh mới", generateBox], ["sparkles", "Phong cách", () => openLooks()], ["image-upscale", "Phóng nét cả bộ", () => openPage("phong")]]) { const b = btn("", fn); b.innerHTML = ic(icon) + "<span>" + name + "</span>"; t.append(b); }
   tools.append(t);
 }
 // ---- Gọn bảng công cụ: phần chính ở ngoài, phần còn lại vào Tuỳ chỉnh ----
 const ART = { studio: "art-studio", decor: "art-decor", lookbook: "art-look" };
-function priceTag(b) { const s = document.createElement("small"), size = mode === 10 ? 2048 : +res || 2048, usd = priceOf(1, readMode === "tat" ? 0 : 1, size); s.textContent = usd ? "≈ " + dong(usd) : ""; b.append(s); }
-function showPrice() { for (const s of tools.querySelectorAll(".run > small")) { const usd = priceOf(1, readMode === "tat" ? 0 : 1, mode === 10 ? 2048 : +res || 2048); s.textContent = usd ? "≈ " + dong(usd) : ""; } }
+function priceTag(b) { const s = document.createElement("small"), size = mode === 10 ? 2048 : +res || 2048, usd = priceOf(1, needRead(current()) ? 1 : 0, size); s.textContent = usd ? "≈ " + dong(usd) : ""; b.append(s); }
+function showPrice() { for (const s of tools.querySelectorAll(".run > small")) { const usd = priceOf(1, needRead(current()) ? 1 : 0, mode === 10 ? 2048 : +res || 2048); s.textContent = usd ? "≈ " + dong(usd) : ""; } }
 const manyText = (n) => "Cả " + n, manyTip = (n) => "Chỉnh " + (selection.size ? n + " ảnh đã chọn" : mode === 10 ? n + " ảnh chưa làm" : "cả " + n + " ảnh");
 // Ô chọn tệp bằng tiếng Việt
 function fileButtons(root) {

@@ -76,8 +76,8 @@ async function loopGuide(src, L) {
   L.forEach((l, i) => { const P = l.pts.map(([x, y]) => [x * z.width, y * z.height]), b = loopBox(l), x = Math.max(20 * u, b[0] * z.width), y = Math.max(20 * u, b[1] * z.height); g.beginPath(); P.forEach((q, k) => (k ? g.lineTo(...q) : g.moveTo(...q))); g.closePath(); g.strokeStyle = "#fff"; g.lineWidth = 8 * u; g.stroke(); g.strokeStyle = LCOL[i % 8][0]; g.lineWidth = 4.5 * u; g.stroke(); g.fillStyle = LCOL[i % 8][0]; g.beginPath(); g.arc(x, y, 18 * u, 0, 7); g.fill(); g.fillStyle = "#fff"; g.fillText(i + 1, x, y); });
   return toBlob(z, "image/jpeg");
 }
-async function loopPack(p, o, { L, whole }) {
-  const src = await full(p), pics = [await loopGuide(src, L)], names = [];
+async function loopPack(j, p, o, { L, whole }) {
+  const src = await full(startOf(j, p)), pics = [await loopGuide(src, L)], names = [];
   for (const [i, l] of L.entries()) if (l.ref) { pics.push(await toBlob(limit(await decode(await read(l.ref)), 1280), "image/jpeg")); names.push("ảnh " + (pics.length + 1) + " là mẫu món đồ cho vùng " + (i + 1)); }
   const lines = L.map((l, i) => { const b = loopBox(l); return "Vùng " + (i + 1) + " (nét " + LCOL[i % 8][1] + ", ngang " + pct(b[0]) + " đến " + pct(b[2]) + ", cao " + pct(b[1]) + " đến " + pct(b[3]) + "): " + l.text.trim() + (l.ref ? " (theo ảnh mẫu của vùng này)" : ""); });
   const want = [o.want.replace(ALLIN, "").replace(/YÊU CẦU KHÁC:\s*(\n|$)/, "").trim(), "YÊU CẦU CHO TỪNG VÙNG KHOANH, làm đủ mọi vùng:\n" + lines.join("\n"), "Món thêm vào phải thật như có sẵn lúc chụp: đúng tỉ lệ với người, đúng phối cảnh, cùng hướng sáng và độ nét, có bóng đổ và chỗ che khuất tự nhiên với tóc, tay, mặt. Đồ đội, đeo thì ôm đúng đầu hoặc tay. Được vượt nhẹ ra ngoài nét khoanh nếu món đồ cần. Yêu cầu của vùng khoanh được ưu tiên hơn mọi dòng giữ nguyên." + (whole ? "" : " Ngoài các vùng này giữ y nguyên ảnh gốc.")].filter(Boolean).join("\n\n");
@@ -101,6 +101,6 @@ async function loopZone(src, over, loops) {
 const editLoop = window.editJob;
 window.editJob = async function (j, st, p, o) {
   const q = !o.loops && o.title === modes[3] ? loopWait.get(p)?.shift() : null; if (!q?.L.length) return editLoop(j, st, p, o);
-  st("Đánh dấu vùng khoanh"); const z = await loopPack(p, o, q), r = await editLoop(j, st, p, z), ids = new Set(q.L.map((l) => l.id)); loopMap.set(p, loopsOf(p).filter((l) => !ids.has(l.id))); if (p === current()) { loopDraw(); loopRows(); } return r;
+  st("Đánh dấu vùng khoanh"); const z = await loopPack(j, p, o, q), r = await editLoop(j, st, p, z), ids = new Set(q.L.map((l) => l.id)); loopMap.set(p, loopsOf(p).filter((l) => !ids.has(l.id))); if (p === current()) { loopDraw(); loopRows(); } return r;
 };
 panel();
