@@ -212,19 +212,25 @@ window.aiRun = function (list) {
   const hideRef = freePose({ rules: toolRules() }) || mode === 5 || mode === 13 || (mode === 6 && k.viec === "voan") || ((mode === 4 || mode === 8) && k.voan) ? "" : mode === 3 || mode === 6 || ((mode === 4 || mode === 8) && (k.trangphuc || k.tone === "Theo ảnh mẫu")) || (mode === 9 && k.tp) ? "dau" : "all";
   const o = {
     hide: [...refs.map((f) => wearHide(f) ?? hideRef), ...styleRefs.map(() => "all"), ...syncRefs.map(() => "")],
-    title: modes[mode], raw, scene: !local && [4, 7, 8].includes(mode), newWear: !local && (mode === 4 || mode === 8) && !!k.trangphuc, want: raw ? prompts[14] : [regionText, regionMode === "yeucau" || !local ? prompts[mode] : ""].filter(Boolean).join("\n"),
+    backdrop: !local && mode === 8 ? sceneUse() : null,
+    title: modes[mode], raw, scene: !local && [4, 7, 8].includes(mode), newWear: !local && (((mode === 4 || mode === 8) && !!k.trangphuc) || (mode === 3 && fitAny())), want: raw ? prompts[14] : [regionText, regionMode === "yeucau" || !local ? prompts[mode] : ""].filter(Boolean).join("\n"),
     rules: [toolRules(), scenarioRules()].filter(Boolean).join("\n"),
     refNote: note.length ? "Các ảnh sau ảnh chính theo thứ tự: " + note.join("; ") + ". Không chép người, chữ hay logo từ các ảnh này." + (refs.some((f) => wearRefs.has(f)) ? " Riêng ảnh bộ đồ thì giữ đúng chữ và hình in trên vải." : "") : "",
     model: $("modelId").value.trim(), grade: $("grade").value, res: +res, samples: [], read: raw ? "tat" : readMode,
     pad: mode === 12 ? +$("padSize").value : 0, ratio: mode === 3 || mode === 13 ? +frameRatio : 0,
     mask: local ? softened(+$("feather").value) : null, spot: local ? zoneKey() : null, clean: !raw && autoClean, split: local && splitZones,
     auto: local ? "" : mode === 5 ? (k.viec === "da" ? k.vungda : k.viec === "makeup" ? "mat" : k.viec === "toc" ? "toc" : "") : "",
-    only: local ? "" : mode === 6 && k.viec === "vay" && k.chi ? "vay" : mode === 6 && k.viec === "voan" && k.chivoan ? "voan" : mode === 5 && k.viec === "kieutoc" ? "toc" : mode === 3 && fiveDress() ? "vay" : "", oldVeil: !!k.voancu,
+    only: local ? "" : mode === 6 && k.viec === "vay" && k.chi ? "vay" : mode === 6 && k.viec === "voan" && k.chivoan ? "voan" : mode === 5 && k.viec === "kieutoc" ? "toc" : mode === 3 && fiveDress() ? fitZone() : "", oldVeil: !!k.voancu,
     softOnly: mode === 5 && !local, strength: +$("strength").value / 100, finish: +finish, engine: $("postModel")?.value ?? held.postModel,
-    lightOnly: ((mode === SM && netOn()) || (mode === 3 && fiveNet())) && !local, face: mode === SM ? !netOn() : keep && !(mode === 3 && fiveNet()), zone: faceZone, light: faceLight, force: faceForce, keepZones: [...keepSet], keepMask: marked ? blurMask(scalePic(mask), 3) : null,
+    lightOnly: ((mode === SM && netOn()) || (mode === 3 && fiveNet())) && !local, face: mode === SM ? !netOn() : keep && !(mode === 3 && fiveNet()), zone: faceZone, light: faceLight, force: faceForce, keepZones: [...keepSet].filter((z) => !(((mode === 3 && fitAny()) || (!local && (mode === 4 || mode === 8) && k.trangphuc)) && ["ren", "khop", "hoatai", "vuongmien"].includes(z))), keepMask: marked ? blurMask(scalePic(mask), 3) : null,
   };
-  if (!askCost(list.length, 1, willRead(list, o), files.length, readBefore(list, o))) return;
-  const prep = (async () => { for (const f of files) { let c = limit(await decode(await read(f)), 1536); if (flip && refs.includes(f)) { const z = make(c.width, c.height), g = ctx(z); g.translate(z.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); c = z; } o.samples.push(await toBlob(c, "image/jpeg")); } })();
+  o.dress = o.newWear && refs.some((f) => wearRefs.has(f)); // có ảnh cả bộ đồ: thay luôn trang sức
+  const now = mode === 8 && !local ? lookLive() : null; if (now && !lookNow.plain) o.want = lookTrim(o.want, now.prompt, o.dress); if (now && lookNow.plain && !lookNow.scene) o.scene = false; // chỉ thay đồ: giữ phông ảnh gốc
+  const wornPicIn = o.dress && wornRefs.get(refs.find((f) => wearRefs.has(f)));
+  if (!askCost(list.length, 1, willRead(list, o), files.length + (o.dress ? 1 : 0) + (wornPicIn ? 1 : 0), readBefore(list, o))) return;
+  const prep = (async () => { for (const f of files) { let c = limit(await decode(await read(f)), 1536); if (flip && refs.includes(f)) { const z = make(c.width, c.height), g = ctx(z); g.translate(z.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); c = z; } o.samples.push(await toBlob(c, "image/jpeg")); }
+    if (o.dress) try { const c = smallWear(asCanvas(await decode(await read(refs.find((f) => wearRefs.has(f)))))); if (c) { o.samples.push(await toBlob(c, "image/jpeg")); o.hide.push(""); o.refNote += " Ảnh tham chiếu thứ " + o.samples.length + " là ảnh phóng to các phụ kiện nhỏ của chính bộ đồ đó, dùng để vẽ đúng chi tiết, không phải món thêm."; } } catch (e) { console.warn(e); }
+    if (wornPicIn) try { const [c, cut] = await wornBody(asCanvas(await decode(await read(wornPicIn)))); o.samples.push(await toBlob(limit(c, 1536), "image/jpeg")); o.hide.push(cut ? "" : "dau"); o.refNote += " Ảnh tham chiếu thứ " + o.samples.length + " là người khác đang mặc bộ đồ này. BẮT BUỘC theo ảnh đó về cách đồ nằm trên người: độ bó hay rộng ở eo, hông, đùi, ngực, tay, cạp cao hay thấp, gấu dừng ở đâu trên đùi hoặc chân, nếp căng và nếp nhăn. Quần trong ảnh đó bó sát thì ở đây cũng bó sát đùi, không loe, không rộng. Không lấy từ ảnh đó: người, da, tóc, dáng, phông, ánh sáng và món nào không có trong ảnh bộ đồ."; } catch (e) { console.warn(e); } })();
   prep.catch(() => {});
   for (const p of list) enqueue(p, o.title, async (j, st) => { await prep; await editJob(j, st, p, o); }).edit = !o.raw && !o.spot && o.read !== "tat";
 };

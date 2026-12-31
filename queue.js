@@ -75,8 +75,7 @@ function drawQueue() {
 }
 // Thêm lớp mà không phá vùng người dùng đang tô
 async function addLayer(p, title, c, m) {
-  // Nén PNG ở luồng nền rồi mới xem trạng thái hiện tại
-  const src = await read(await toBlob(c, "image/png"));
+  const src = await packLater(asCanvas(c));
   const seen = p === current(), hold = seen && (marked || painting || busy), pos = p.pos, tune = p.tune, gr = p.grade;
   layer(p, title, src);
   const l = topLayer(p);
@@ -186,14 +185,18 @@ function savedReading(p, l, how) {
   }
   return null;
 }
+// Bỏ các món trang sức đang đeo khỏi ghi chú đồ vật, giữ hoa và đạo cụ
+const JEWEL = /trang sức|phụ kiện|dây chuyền|vòng (cổ|tay)|mặt dây|lắc (tay|chân)|khuyên|bông tai|hoa tai|nhẫn|đồng hồ|kẹp tóc|cài tóc|trâm|vương miện/i;
+const noJewel = (t) => t.split(/[;\n]/).map((x) => x.trim()).filter((x) => x && !JEWEL.test(x)).join("; ");
 // Chọn phần ghi chú hợp với việc đang làm: đổi phông thì không dặn giữ phông cũ, đổi trang phục thì không dặn giữ váy cũ
 function fitNote(p, note, o) {
   if (!note || p.reading?.edited || o.spot) return note;
   const s = noteParts(note); if (!Object.keys(s).length) return note;
   const L = [], add = (k, name = READ_KEYS[k]) => s[k]?.trim() && L.push(name + ": " + s[k].trim());
   add("nguoi");
-  if (!freePose(o)) add("dang", "Dáng và tay của riêng ảnh này, giữ đúng");
+  if (!freePose(o)) add("dang", "Dáng và tay của riêng ảnh này, giữ đúng" + (o.newWear ? " (váy áo nhắc ở đây là đồ cũ, chỉ để tả chỗ đặt tay, không vẽ lại)" : ""));
   if (!o.newWear) { add("vay"); add("voan"); }
+  if (o.dress && s.do_vat) s.do_vat = noJewel(s.do_vat); // mặc cả bộ mới thì không dặn giữ trang sức cũ, kẻo AI vẽ lẫn hai món
   if (o.exact) return L.join("\n"); // chép y hệt ảnh chuẩn: đồ, phụ kiện, phông đều theo ảnh chuẩn, không dặn giữ món cũ
   if (o.scene) {
     add("do_vat", "Đồ vật trong ảnh gốc (giữ món người đang đeo, đang cầm hoặc ở phía trước, trừ khi yêu cầu bảo bỏ; món thuộc phông cũ ở phía sau thì bỏ cùng phông)");
@@ -276,9 +279,13 @@ async function upTo(j, pic, side, engine, stage) {
   return pic;
 }
 const GUARD = "Giữ đúng nhận dạng từng người: nét mặt, tỉ lệ khuôn mặt, nốt ruồi, tuổi, số người và vị trí trái phải. Phần không được nhắc tới thì giữ như ảnh gốc. Mọi đồ vật và đạo cụ đang có (hoa, bánh, đồ trên bàn, vật cầm tay) phải còn đủ, đúng chỗ, trừ khi yêu cầu nói rõ là bỏ. Không thêm chữ, logo hay viền.";
+// Mặc đồ mới: quần áo phải ôm người thật, không phải tấm hình phẳng dán lên
+const NOSHADE = "BÓNG (bắt buộc, ưu tiên hơn ảnh mẫu và mọi mô tả ánh sáng ở trên): phông phía sau sạch, không có bóng của người, tóc, tay hay quần áo đổ lên phông, không viền tối quanh người. Người đứng cách xa phông. Chỉ khi thấy bàn chân hoặc người ngồi thì giữ bóng mềm sát chỗ chạm sàn, chạm ghế.";
+const WORN = "MẶC ĐỒ: quần áo mới phải được mặc thật trên người, không phải hình phẳng dán chồng lên. Ảnh mẫu chỉ cho biết kiểu, màu, chất vải và chi tiết, không lấy dáng trải phẳng, bề rộng hay góc chụp của món đồ. Cỡ đồ theo vòng ngực, eo, hông, đùi thật của người này: váy áo cũ xòe hay rộng hơn thì đường bao quần áo phải thu lại sát người, phần trống ra để lộ phông, không trải đồ mới cho kín chỗ váy áo cũ. Quần: cạp ôm eo, thân ôm hông, có đáy quần và nếp gấp tỏa từ đáy ra hai bên hông, hai ống bọc tròn quanh từng đùi, gấu ống cong theo đùi. Quần ngắn và quần ôm phải bó sát mông và đùi, gấu áp vào da, không loe, không phồng như chân váy, trừ khi ảnh mẫu cho thấy rõ là ống rộng. Áo: ôm ngực và eo, vải căng ở ngực, nhăn ở eo và nách. Mép vải có độ dày và đổ bóng mảnh lên da, tay che phần vải phía sau, sáng tối trên vải cùng hướng với người. Quần áo cũ phải hết sạch. Hình xăm, nốt ruồi trên da giữ nguyên hình và chỗ như ảnh gốc.";
+const WORNSET = " Trang sức cũ (dây chuyền, mặt dây, vòng, khuyên) cũng tháo hết, không trộn hình món cũ vào món mới. Trang sức mới vẽ đủ và sắc nét từng mắt xích, đúng hình mặt dây trong ảnh bộ đồ: dây chuyền nằm sát da quanh cổ và rủ xuống ngực, đồng hồ quấn quanh một cổ tay với mặt số thấy rõ, vòng tay quấn ở cổ tay còn lại, nhẫn ở ngón tay. Bộ đồ có đồng hồ hay vòng tay mà cổ tay nằm trong khung hình thì bắt buộc phải thấy. Món nào thuộc phần cơ thể ngoài khung hình thì bỏ qua.";
 function buildPrompt(o, reading) {
   if (o.raw) return o.want;
-  return [freeShot(o) || o.mask ? "Chỉnh ảnh đầu tiên." : "Chỉnh ảnh đầu tiên và trả về đúng khung hình đó: bốn mép ảnh cắt đúng chỗ cũ, người giữ đúng cỡ và vị trí, khoảng trống trên đầu và hai bên giữ nguyên.", o.want && "YÊU CẦU:\n" + o.want, o.rules && "THIẾT LẬP:\n" + o.rules, reading && "GHI CHÚ TỪ BƯỚC ĐỌC ẢNH (dùng để giữ đúng chi tiết và sửa lỗi, yêu cầu ở trên được ưu tiên):\n" + reading, o.refNote, o.exact ? GUARD.replace(/ Phần không được nhắc tới[^]*?nói rõ là bỏ\./, " Phông, nền, đồ đạc và vật bày phía sau của ảnh đầu tiên phải bỏ hết.") : GUARD].filter(Boolean).join("\n\n");
+  return [freeShot(o) || o.mask ? "Chỉnh ảnh đầu tiên." : "Chỉnh ảnh đầu tiên và trả về đúng khung hình đó: bốn mép ảnh cắt đúng chỗ cũ, người giữ đúng cỡ và vị trí, khoảng trống trên đầu và hai bên giữ nguyên.", o.want && "YÊU CẦU:\n" + o.want, o.rules && "THIẾT LẬP:\n" + o.rules, reading && "GHI CHÚ TỪ BƯỚC ĐỌC ẢNH (dùng để giữ đúng chi tiết và sửa lỗi, yêu cầu ở trên được ưu tiên):\n" + reading, o.refNote, o.newWear && !o.exact && WORN + (o.dress ? WORNSET : ""), (o.exact || o.scene || o.backdrop?.id) && !o.mask && NOSHADE, o.exact ? GUARD.replace(/ Phần không được nhắc tới[^]*?nói rõ là bỏ\./, " Phông, nền, đồ đạc và vật bày phía sau của ảnh đầu tiên phải bỏ hết.") : GUARD + (o.newWear && o.dress ? " Riêng quần áo và trang sức khách đang đeo trong ảnh đầu tiên thì phải thay hết bằng đồ trong ảnh bộ đồ." : "")].filter(Boolean).join("\n\n");
 }
 function padTo(c, pad, ratio) {
   let W = c.width * (1 + 2 * pad), H = c.height * (1 + 2 * pad);
@@ -321,13 +328,14 @@ async function settle(over, src, kind, loops) {
       P = P.filter((_, i) => e[i] <= lim);
     }
     if (T && P.length > 24 && Math.abs(T.t[0] - 1) < 0.15 && Math.abs(T.t[1]) < 0.1) {
-      const z = stretch(src, W, H), g = ctx(z); g.imageSmoothingQuality = "high"; g.setTransform(...T.t); g.drawImage(over, 0, 0); over = z;
+      const z = stretch(kind === "nguoi" || kind === "hinh" ? over : src, W, H), g = ctx(z); g.imageSmoothingQuality = "high"; g.setTransform(...T.t); g.drawImage(over, 0, 0); over = z;
     }
   } catch {}
+  if (kind === "hinh") return over; // ảnh bày đồ: chỉ khớp vị trí, đổi màu một món không được kéo màu món khác
   // Cân màu theo phần không đổi: loại vùng đang thay ở cả hai ảnh
   const k = 320 / Math.max(W, H), w = Math.round(W * k), h = Math.round(H * k), A = pixels(stretch(src, w, h)), B = pixels(stretch(over, w, h)), skip = new Uint8Array(w * h);
   if (loops) { const z = make(w, h), g = ctx(z); g.fillStyle = g.strokeStyle = "#f00"; for (const q of loops) { const b = loopBox({ pts: q }); g.lineWidth = Math.max((b[2] - b[0]) * w, (b[3] - b[1]) * h) * 0.7; fillPoly(g, q.map(([x, y]) => [x * w, y * h])); g.stroke(); } alphaOf(z).forEach((v, i) => { if (v > 20) skip[i] = 1; }); }
-  else for (const c of [src, over]) for (const z of kind === "toc" ? ["hair"] : ["outfit", "hair"]) try { alphaOf(blurMask(stretch(await segment(c, z), w, h), 3)).forEach((v, i) => { if (v > 20) skip[i] = 1; }); } catch {}
+  else for (const c of [src, over]) for (const z of kind === "nguoi" ? ["person"] : kind === "toc" ? ["hair"] : ["outfit", "hair"]) try { alphaOf(blurMask(stretch(await segment(c, z), w, h), 3)).forEach((v, i) => { if (v > 20) skip[i] = 1; }); } catch {}
   const lut = [0, 1, 2].map((c) => {
     const p = []; for (let i = 0; i < w * h; i++) if (!skip[i] && A[4 * i + c] > 4 && A[4 * i + c] < 250 && B[4 * i + c] > 4 && B[4 * i + c] < 250) p.push([B[4 * i + c], A[4 * i + c]]);
     const t = new Float32Array(256).map((_, i) => i); if (p.length < 400) return t;
@@ -409,7 +417,7 @@ async function finishImage(j, stage, p, src, pic, o) {
   if (same && ![o.exact, o.raw, o.mask, o.auto, o.only, o.softOnly, o.loops, o.lightOnly, freePose(o), pic.shot, pic.who].some(Boolean)) o = { ...o, keepZones: [...new Set([...(o.keepZones || []), "toc", ...(o.newWear ? [] : ["ren"]), "tay"])], quiet: !o.keepZones?.length };
   if (o.keepZones?.length) {
     if (!same) notes.push("Khung ảnh đã đổi nên không giữ chi tiết gốc");
-    else { const r = await keepDetails(res, orig, o.keepZones, { light: o.light, force: o.force, custom: o.keepMask, strength: o.keepStrength, tight: o.quiet, stage }); if (!o.quiet) notes.push(...r.notes); }
+    else { const r = await keepDetails(res, orig, o.keepZones, { light: o.light, force: o.force, custom: o.keepMask, strength: o.keepStrength, tight: o.quiet, wear: o.dress, stage }); if (!o.quiet) notes.push(...r.notes); }
   }
   if (o.face) { stage("Ghép mặt gốc"); const r = await restoreFaces(res, await faceFrom(orig, src), { zone: o.zone, light: o.light, force: o.force }); notes.push(...r.notes); }
   if (same && !o.mask && !o.raw && !o.loops) { stage("Làm sạch viền tóc"); try { await cleanHair(res, orig); } catch (e) { notes.push("Chưa làm sạch viền tóc: " + e.message); } }
@@ -465,14 +473,14 @@ async function editJob(j, stage, p, o) {
   const c = stretch(src, src.width, src.height);
   if (m) { const g = ctx(over); g.save(); g.globalCompositeOperation = "destination-in"; g.drawImage(m, 0, 0, over.width, over.height); g.restore(); }
   ctx(c).globalAlpha = o.strength ?? 1; ctx(c).drawImage(over, 0, 0); ctx(c).globalAlpha = 1;
-  if (o.clean) { stage("Làm sạch phông"); try { await cleanBackdrop(c, o.mask); } catch (e) { notes.push("Chưa làm sạch phông: " + e.message); } }
+  if (o.clean && !j.laid) { stage("Làm sạch phông"); try { await cleanBackdrop(c, o.mask); } catch (e) { notes.push("Chưa làm sạch phông: " + e.message); } }
   if (o.gu) { stage("Áp gu màu"); await applyGu(c, o.gu.g, o.gu.k); }
   if (j.signal.aborted) throw Error("Đã dừng");
   const qa = await inspect(p, src, c, o, j, stage);
   if (qa.bad && qaRetry && !j.retried) { j.retried = true; over.width = c.width = 1; msg(p.name + ": " + qa.list[0] + ". Đang chạy lại một lần."); return editJob(j, stage, p, { ...o, fix: qa.list.join("; ") }); }
   if (j.handWarn) { qa.list.push(j.handWarn); j.handWarn = undefined; }
   if (j.who) { qa.list.push("AI vẽ sai người hai lần, app đã giữ người thật của ảnh gốc và chỉ lấy phông mới. Trang phục chưa đổi"); j.who = false; }
-  if (j.ring) { qa.list.push("AI vẽ gần hơn ảnh gốc, app đã giữ đúng khung và lấy phần viền từ ảnh gốc. Xem lại chỗ nối quanh mép"); j.ring = false; }
+  if (j.ring) { qa.list.push("Cỡ cảnh đúng ảnh gốc, riêng dải sát mép do app bù vì AI vẽ thiếu. Xem lại quanh mép"); j.ring = false; }
   p.qa = qa.list.length ? qa : undefined; j.warn = qa.bad;
   const had = new Set(p.layers); await addLayer(p, o.title, c, m);
   if (freePose(o) || /Chỉnh dáng nhẹ/.test(o.rules || "")) for (const l of p.layers) if (!had.has(l)) l.newPose = true;

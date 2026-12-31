@@ -283,30 +283,21 @@ function smoothCanvas(c, vals) {
   g.putImageData(im, 0, 0);
   return c;
 }
-// Làm sạch phông của ảnh AI: giữ nguyên người, và chỉ chạm vùng đã tô nếu có
+// Làm sạch phông của ảnh AI: chỉ là đều phông trơn. Giữ nguyên người, tóc tơ quanh người, đồ vật và phông có vân
+// Mức làm mịn đổi rất chậm theo vị trí, vì tính theo từng điểm thì chỗ mịn chỗ không, thành vết loang
 async function cleanBackdrop(c, zone) {
-  let w = c.width,
-    h = c.height,
-    who = await segment(c, "person"),
-    keepers = blurMask(who, Math.max(w, h) * 0.003),
-    old = make(w, h),
-    fresh = make(w, h),
-    g = ctx(fresh);
-  ctx(old).drawImage(c, 0, 0);
-  g.drawImage(c, 0, 0);
-  smoothCanvas(fresh, [0.85, 0.75, 0.6]);
-  // Vẽ hai lần để mép người không bị lẫn phông đã làm mịn
-  g.globalCompositeOperation = "destination-out";
-  g.drawImage(keepers, 0, 0, w, h);
-  g.drawImage(keepers, 0, 0, w, h);
-  if (zone) {
-    g.globalCompositeOperation = "destination-in";
-    g.drawImage(zone, 0, 0, w, h);
-  }
-  ctx(c).clearRect(0, 0, w, h);
-  ctx(c).drawImage(old, 0, 0);
-  ctx(c).drawImage(fresh, 0, 0);
-  old.width = fresh.width = 1;
+  const W = c.width, H = c.height, k = Math.min(1, 1200 / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k), N = w * h;
+  const S = stretch(c, w, h), d = pixels(S), who = Float32Array.from(alphaOf(await segment(c, "person"), w, h), (v) => (v > 90 ? 1 : 0));
+  const near = floatBlur(who, w, h, 0.015), free = near.map((v) => (v > 0.02 ? 0 : 1)), y = new Float32Array(N); for (let i = 0; i < N; i++) y[i] = lumOf(d[4 * i], d[4 * i + 1], d[4 * i + 2]);
+  const part = floatBlur(free, w, h, 0.012), mean = (a) => floatBlur(a.map((v, i) => v * free[i]), w, h, 0.012).map((v, i) => (part[i] > 0.02 ? v / part[i] : 0));
+  const m1 = mean(y), m2 = mean(y.map((v) => v * v)), dev = m1.map((v, i) => Math.sqrt(Math.max(0, m2[i] - v * v))), list = []; for (let i = 0; i < N; i += 7) if (free[i]) list.push(dev[i]);
+  if (list.length < 50) return c;
+  cleanBackdrop.vein = list.sort((a, b) => a - b)[list.length >> 1]; if (cleanBackdrop.vein > 2) throw Error("phông có vân nên để nguyên");
+  const plain = floatBlur(dev.map((v, i) => (free[i] ? 1 - sat((v - 4) / 5) : 0)), w, h, 0.012), F = fillFrom(S, near.map((v) => (v > 0.02 ? 1 : 0)), w, h);
+  const fresh = make(w, h), g = ctx(fresh), im = g.createImageData(w, h); for (let i = 0; i < N; i++) { for (let n = 0; n < 3; n++) im.data[4 * i + n] = F[3 * i + n] + Math.random(); im.data[4 * i + 3] = 217 * free[i] * sat(plain[i] * 1.6 - 0.6); }
+  g.putImageData(im, 0, 0); const soft = blurMask(fresh, Math.max(1, w * 0.004));
+  if (zone) { const q = ctx(soft); q.globalCompositeOperation = "destination-in"; q.drawImage(zone, 0, 0, w, h); }
+  const q = ctx(c); q.imageSmoothingQuality = "high"; q.drawImage(soft, 0, 0, W, H); fresh.width = soft.width = 1;
   return c;
 }
 function atmosphere(kind) {

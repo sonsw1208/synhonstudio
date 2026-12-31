@@ -41,7 +41,7 @@ function showPrice() { for (const s of tools.querySelectorAll(".run > small")) {
 const manyText = (n) => "Cả " + n, manyTip = (n) => "Chỉnh " + (selection.size ? n + " ảnh đã chọn" : mode === 10 ? n + " ảnh chưa làm" : "cả " + n + " ảnh");
 // Ô chọn tệp bằng tiếng Việt
 function fileButtons(root) {
-  for (const i of root.querySelectorAll('input[type="file"]')) { if (i.nextElementSibling?.className === "fp") continue; const s = document.createElement("span"), draw = () => { const n = i.files.length; s.textContent = n ? (n > 1 ? n + " ảnh" : i.files[0].name) : "Chọn ảnh"; s.classList.toggle("on", !!n); }; s.className = "fp"; i.classList.add("vh"); i.addEventListener("change", draw); draw(); i.after(s); }
+  for (const i of root.querySelectorAll('input[type="file"]')) { if (i.hidden || i.nextElementSibling?.className === "fp") continue; const s = document.createElement("span"), draw = () => { const n = i.files.length; s.textContent = n ? (n > 1 ? n + " ảnh" : i.files[0].name) : "Chọn ảnh"; s.classList.toggle("on", !!n); }; s.className = "fp"; i.classList.add("vh"); i.addEventListener("change", draw); draw(); i.after(s); }
 }
 // Mỗi tính năng là một thẻ riêng, mở ra chỉ thấy đúng phần đó
 const feat = (icon, name, val, fn) => { const b = btn("", fn); b.innerHTML = ic(icon) + "<span></span><small></small>"; b.children[1].textContent = name; b.children[2].textContent = val; return b; };

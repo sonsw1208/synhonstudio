@@ -4,10 +4,12 @@ const http = require("node:http"),
   path = require("node:path"),
   crypto = require("node:crypto"),
   cp = require("node:child_process");
-const prefix = "/" + crypto.randomUUID() + "/",
+// Khởi động lại tại chỗ thì giữ nguyên địa chỉ để cửa sổ đang mở vẫn dùng được
+const BACK = /^(\d+)(\/[0-9a-f-]{36}\/)$/.exec(process.env.SYNHON_BACK || ""); delete process.env.SYNHON_BACK;
+const prefix = BACK?.[2] || "/" + crypto.randomUUID() + "/",
   dir = path.join(__dirname, "Du an"),
   assets = new Set([
-    "synhon.css", "nam.js", "apivn.js", "khoanh.js", "icons.js", "google.js", "may.js", "mau.js", "them.js", "chandung.js", "khung.js", "phim.js", "synhon.js", "fx-worker.js", "soi-worker.js", "lam-mo.js", "keep.js", "grade.js", "script4.js", "queue.js", "panel4.js", "extras.js", "plus4.js", "set4.js",
+    "synhon.css", "nam.js", "apivn.js", "khoanh.js", "suado.js", "icons.js", "google.js", "may.js", "mau.js", "them.js", "chandung.js", "phong.js", "capnhat.js", "khung.js", "phim.js", "synhon.js", "fx-worker.js", "soi-worker.js", "lam-mo.js", "keep.js", "grade.js", "script4.js", "queue.js", "panel4.js", "extras.js", "plus4.js", "set4.js",
     "styles.css",
     "styles.js",
     "local.js",
@@ -52,6 +54,16 @@ const TEST = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.LUMI_API || "") ? pr
 const GOOGLE = TEST || "https://generativelanguage.googleapis.com";
 const APIVN = TEST ? TEST + "/apivn" : "https://apivn.vn";
 const API = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.LUMI_API || "") ? process.env.LUMI_API : "https://api.openlux.ai";
+// Dấu của các tệp chương trình: "ui" chỉ cần nạp lại trang, "may" cần khởi động lại máy chủ
+const CJS = () => fs.readdirSync(__dirname).filter((f) => f.endsWith(".cjs"));
+const stampOf = (L) => crypto.createHash("sha1").update(L.map((f) => { try { const s = fs.statSync(path.join(__dirname, f)); return f + s.size + "." + s.mtimeMs; } catch { return f; } }).join("|")).digest("hex").slice(0, 16);
+const UI = [...assets].filter((f) => /\.(js|css|html)$/.test(f)), bootStamp = stampOf(CJS());
+function restart() {
+  const env = { ...process.env, SYNHON_BACK: server.address().port + prefix };
+  server.close(); server.closeAllConnections();
+  cp.spawn(process.execPath, [__filename, ...process.argv.slice(2)], { cwd: __dirname, env, detached: true, windowsHide: true, stdio: "ignore" }).unref();
+  setTimeout(() => process.exit(), 200);
+}
 let last = Date.now(),
   host;
 function photoshop() {
@@ -85,6 +97,11 @@ function tidy() {
   for (const f of fs.existsSync(b) ? fs.readdirSync(b) : []) if (!used.has(f) && Date.now() - fs.statSync(path.join(b, f)).mtimeMs > 3600000) fs.rmSync(path.join(b, f), { force: true });
 }
 const conc = path.join(__dirname, "Concept"), conceptList = () => { try { return JSON.parse(fs.readFileSync(path.join(conc, "concept.json"))); } catch { return []; } };
+// Ảnh lúc có người mặc của một bộ đồ: <mã>-mac.jpg nằm cạnh ảnh bày đồ. d.mac: ảnh mới, d.from: chép từ bộ gốc khi sửa
+const putWorn = (box, id, d) => {
+  const f = path.join(box, id + "-mac.jpg"); if (typeof d.mac === "string" && /^data:image\/jpeg;base64,/.test(d.mac)) { put(f, Buffer.from(d.mac.split(",")[1], "base64")); return true; }
+  const g = UUID.test(d.from || "") ? path.join(box, d.from + "-mac.jpg") : ""; if (!g || !fs.existsSync(g)) return false; fs.copyFileSync(g, f); return true;
+};
 const mineList = () => { try { return JSON.parse(fs.readFileSync(path.join(mine, "mau.json"))); } catch { return []; } };
 // Cầu nối Google và Gemini qua OpenLux. Chỉ mở đúng các đường cần dùng, khóa không ghi ra tệp
 async function cloud(req, route, send) {
@@ -149,16 +166,44 @@ async function more(req, route, send) {
     return send(201, JSON.stringify({ id }));
   }
   // Các bộ đồ của một phong cách: tách từ ảnh mẫu hoặc tải lên
-  if ((m = /^mau\/do\/([0-9a-f-]{36})\.jpg$/.exec(route)) && UUID.test(m[1]) && !post) { const f = path.join(mine, "Do", m[1] + ".jpg"); return fs.existsSync(f) ? send(200, fs.readFileSync(f), "image/jpeg") : send(404); }
-  if (/^mau\/do(\/xoa)?$/.test(route) && post) {
+  if ((m = /^mau\/do\/([0-9a-f-]{36})(-mac)?\.jpg$/.exec(route)) && UUID.test(m[1]) && !post) { const f = path.join(mine, "Do", m[1] + (m[2] || "") + ".jpg"); return fs.existsSync(f) ? send(200, fs.readFileSync(f), "image/jpeg") : send(404); }
+  if (/^mau\/do(\/xoa|\/mac)?$/.test(route) && post) {
     const d = JSON.parse(await body(req, 20e6)), list = mineList(), look = list.find((x) => x.id === d.look); if (!look) return send(404); look.outfits = look.outfits || [];
     if (route === "mau/do") {
       if (typeof d.img !== "string" || !/^data:image\/jpeg;base64,/.test(d.img) || look.outfits.length >= 12) return send(400);
       const id = crypto.randomUUID(); fs.mkdirSync(path.join(mine, "Do"), { recursive: true }); put(path.join(mine, "Do", id + ".jpg"), Buffer.from(d.img.split(",")[1], "base64"));
-      look.outfits.push({ id, name: String(d.name || "Bộ đồ").slice(0, 60), src: d.src === "tach" ? "tach" : "tai", time: Date.now() });
+      look.outfits.push({ id, name: String(d.name || "Bộ đồ").slice(0, 60), src: ["tach", "ngoai"].includes(d.src) ? d.src : "tai", time: Date.now(), ...(putWorn(path.join(mine, "Do"), id, d) && { mac: 1 }) });
+    } else if (route === "mau/do/mac") { const x = look.outfits.find((x) => x.id === d.id); if (!x) return send(404); if (!putWorn(path.join(mine, "Do"), x.id, { mac: d.mac })) return send(400); x.mac = Date.now();
     } else { if (!look.outfits.some((x) => x.id === d.id)) return send(404); look.outfits = look.outfits.filter((x) => x.id !== d.id); }
-    put(path.join(mine, "mau.json"), JSON.stringify(list)); if (route !== "mau/do") fs.rmSync(path.join(mine, "Do", d.id + ".jpg"), { force: true });
+    put(path.join(mine, "mau.json"), JSON.stringify(list)); if (route === "mau/do/xoa") for (const e of [".jpg", "-mac.jpg"]) fs.rmSync(path.join(mine, "Do", d.id + e), { force: true });
     return send(201, JSON.stringify(look.outfits));
+  }
+  // Tủ đồ chung, không gắn với phong cách nào
+  if (/^mau\/tu(\/|$)/.test(route)) {
+    const box = path.join(mine, "Tu do"), file = path.join(box, "tu.json"), all = () => { try { return JSON.parse(fs.readFileSync(file)); } catch { return []; } };
+    if (route === "mau/tu" && !post) return send(200, JSON.stringify(all()));
+    if ((m = /^mau\/tu\/([0-9a-f-]{36})(-mac)?\.jpg$/.exec(route)) && UUID.test(m[1]) && !post) { const f = path.join(box, m[1] + (m[2] || "") + ".jpg"); return fs.existsSync(f) ? send(200, fs.readFileSync(f), "image/jpeg") : send(404); }
+    if (!/^mau\/tu(\/xoa|\/mac)?$/.test(route) || !post) return send(404);
+    const d = JSON.parse(await body(req, 20e6)); let list = all();
+    if (route === "mau/tu") {
+      if (typeof d.img !== "string" || !/^data:image\/jpeg;base64,/.test(d.img) || list.length >= 60) return send(400);
+      const id = crypto.randomUUID(); fs.mkdirSync(box, { recursive: true }); put(path.join(box, id + ".jpg"), Buffer.from(d.img.split(",")[1], "base64"));
+      list.push({ id, name: String(d.name || "Bộ đồ").slice(0, 60), src: d.src === "ngoai" ? "ngoai" : "tai", time: Date.now(), ...(putWorn(box, id, d) && { mac: 1 }) }); put(file, JSON.stringify(list));
+    } else if (route === "mau/tu/mac") { const x = list.find((x) => x.id === d.id); if (!x) return send(404); if (!putWorn(box, x.id, { mac: d.mac })) return send(400); x.mac = Date.now(); put(file, JSON.stringify(list));
+    } else { if (!list.some((x) => x.id === d.id)) return send(404); list = list.filter((x) => x.id !== d.id); put(file, JSON.stringify(list)); for (const e of [".jpg", "-mac.jpg"]) fs.rmSync(path.join(box, d.id + e), { force: true }); }
+    return send(201, JSON.stringify(list));
+  }
+  // Các tấm phông trống của một phong cách, cách lưu giống bộ đồ
+  if ((m = /^mau\/phong\/([0-9a-f-]{36})\.jpg$/.exec(route)) && UUID.test(m[1]) && !post) { const f = path.join(mine, "Phong", m[1] + ".jpg"); return fs.existsSync(f) ? send(200, fs.readFileSync(f), "image/jpeg") : send(404); }
+  if (/^mau\/phong(\/xoa)?$/.test(route) && post) {
+    const d = JSON.parse(await body(req, 60e6)), list = mineList(), look = list.find((x) => x.id === d.look); if (!look) return send(404); look.scenes = look.scenes || [];
+    if (route === "mau/phong") {
+      if (typeof d.img !== "string" || !/^data:image\/jpeg;base64,/.test(d.img) || look.scenes.length >= 12) return send(400);
+      const id = crypto.randomUUID(); fs.mkdirSync(path.join(mine, "Phong"), { recursive: true }); put(path.join(mine, "Phong", id + ".jpg"), Buffer.from(d.img.split(",")[1], "base64"));
+      look.scenes.push({ id, name: String(d.name || "Phông").slice(0, 60), src: ["tach", "dung"].includes(d.src) ? d.src : "tai", ...(UUID.test(d.of || "") ? { of: d.of } : {}), time: Date.now() });
+    } else { if (!look.scenes.some((x) => x.id === d.id)) return send(404); look.scenes = look.scenes.filter((x) => x.id !== d.id); }
+    put(path.join(mine, "mau.json"), JSON.stringify(list)); if (route !== "mau/phong") fs.rmSync(path.join(mine, "Phong", d.id + ".jpg"), { force: true });
+    return send(201, JSON.stringify(look.scenes));
   }
   // Các mục của kho phong cách, giữ cả mục đang trống. Đổi tên mục thì đổi luôn các mẫu bên trong
   if (route === "mau/muc" && !post) { try { return send(200, fs.readFileSync(path.join(mine, "muc.json"))); } catch { return send(200, '["Chân dung studio"]'); } }
@@ -173,7 +218,8 @@ async function more(req, route, send) {
     const { id } = JSON.parse(await body(req, 1000)), list = mineList();
     const gone = list.find((x) => x.id === id); if (!gone) return send(404);
     put(path.join(mine, "mau.json"), JSON.stringify(list.filter((x) => x.id !== id)));
-    fs.rmSync(path.join(mine, id + ".jpg"), { force: true }); for (const x of gone?.outfits || []) if (UUID.test(x.id)) fs.rmSync(path.join(mine, "Do", x.id + ".jpg"), { force: true });
+    fs.rmSync(path.join(mine, id + ".jpg"), { force: true }); for (const x of gone?.outfits || []) if (UUID.test(x.id)) for (const e of [".jpg", "-mac.jpg"]) fs.rmSync(path.join(mine, "Do", x.id + e), { force: true });
+    for (const x of gone?.scenes || []) if (UUID.test(x.id)) fs.rmSync(path.join(mine, "Phong", x.id + ".jpg"), { force: true });
     return send(200, "{}");
   }
   if (route === "cuoi" && !post) return send(200, JSON.stringify(capList()));
@@ -279,6 +325,13 @@ const server = http.createServer(async (req, res) => {
           (/\.(wasm|tflite)$/.test(route) ? "" : "; charset=utf-8"),
       );
     if (route === "ping") return send(204);
+    if (route === "ban") return send(200, JSON.stringify({ ui: stampOf(UI), may: stampOf(CJS()) !== bootStamp, pid: process.pid }));
+    if (route === "ban/khoi-dong" && req.method === "POST") {
+      // Tệp mới viết hỏng thì không khởi động lại, app đang mở vẫn chạy tiếp
+      for (const f of CJS()) if (cp.spawnSync(process.execPath, ["--check", path.join(__dirname, f)], { windowsHide: true }).status) return send(409, JSON.stringify({ error: { message: "Tệp " + f + " của bản mới bị lỗi nên chưa cập nhật" } }));
+      if (require("./kho.cjs").busy()) return send(409, JSON.stringify({ error: { message: "Đang tải model, chờ tải xong rồi cập nhật" } }));
+      send(200, "{}"); return setTimeout(restart, 100);
+    }
     if (
       (route === "api/models" && req.method === "GET") ||
       (["api/images/edits", "api/images/generations", "api/chat/completions"].includes(route) &&
@@ -375,8 +428,12 @@ const server = http.createServer(async (req, res) => {
     send(502, JSON.stringify({ error: { message: "Không thể đọc tệp hoặc kết nối dịch vụ · " + String(e.cause?.code || e.name || "") } }));
   }
 });
-server.listen(0, "127.0.0.1", () => {
+// Cổng cũ có thể chưa kịp nhả khi khởi động lại
+let tries = 0;
+if (BACK) server.on("error", (e) => (e.code === "EADDRINUSE" && ++tries < 60 ? setTimeout(() => server.listen(+BACK[1], "127.0.0.1"), 150) : process.exit(1)));
+server.listen(BACK ? +BACK[1] : 0, "127.0.0.1", () => {
   host = "127.0.0.1:" + server.address().port;
+  if (BACK) return;
   let url = "http://" + host + prefix;
   if (process.argv.includes("--test")) return console.log(url);
   let edge = path.join(

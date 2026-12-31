@@ -412,7 +412,7 @@ function apply(all) {
     let list = all ? targets() : [current()];
     for (let p of list) {
       let c = await full({ ...p, tune: v });
-      let src = c.toDataURL("image/png");
+      let src = packPic(c);
       if (src.length < 10) throw Error("Ảnh quá lớn");
       layer(p, "Màu • " + p.layers.length, src);
     }

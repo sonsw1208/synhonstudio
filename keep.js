@@ -200,7 +200,7 @@ async function restoreHands(res, origIm, o = {}) {
     let best = null;
     B.forEach((b, j) => { if (used.has(j)) return; const T = fitSim(a, b), s = Math.hypot(b[0][0] - b[9][0], b[0][1] - b[9][1]) || 1, far = Math.hypot(a[9][0] * sx - b[9][0], a[9][1] * sy - b[9][1]) / s; if (far < 3 && (!best || T.err / s < best.e)) best = { T, e: T.err / s, j, s }; });
     // Cắt rời được bàn tay thì thay hẳn tay AI, không chồng hai lớp ngón lên nhau
-    if (best && best.e < 0.5 && !A.some((v) => v !== a && Math.hypot(v[9][0] - a[9][0], v[9][1] - a[9][1]) < Math.hypot(a[0][0] - a[9][0], a[0][1] - a[9][1]) * 1.6)) { let r = null; try { r = await putHand(res, orig, a, B[best.j]); } catch (e) { console.warn(e); } if (r) { used.add(best.j); done++; continue; } }
+    if (best && best.e < 0.5 && !A.some((v) => v !== a && Math.hypot(v[9][0] - a[9][0], v[9][1] - a[9][1]) < Math.hypot(a[0][0] - a[9][0], a[0][1] - a[9][1]) * 1.6)) { let r = null; try { r = await putHand(res, orig, a, B[best.j], o.wear); } catch (e) { console.warn(e); } if (r) { used.add(best.j); done++; continue; } }
     if (!best || (best.e > 0.16 && !o.force)) { miss++; continue; }
     used.add(best.j);
     const warped = make(res.width, res.height), g = ctx(warped); g.imageSmoothingQuality = "high"; g.setTransform(...best.T.t); g.drawImage(orig, 0, 0);
@@ -213,7 +213,34 @@ async function restoreHands(res, origIm, o = {}) {
     await mergeZone(res, warped, blurMask(m, best.s * k * (skin ? 0.02 : 0.05)), { mode: "replace", light: LIGHT[o.light] ?? 0.65, strength: 1 });
     warped.width = 1; done++;
   }
+  try { await toneHands(res, B); } catch (e) { console.warn(e); }
   return { done, notes: miss ? [miss + " bàn tay đổi dáng nên giữ tay AI"] : A.length ? [] : ["Không thấy bàn tay"] };
+}
+// Da bàn tay theo đúng màu cẳng tay ngay cạnh: tay thật chụp dưới nắng hay cạnh tường màu thì hay cam, sậm hơn cánh tay AI vẽ
+async function toneHands(res, list) {
+  let skin = null, n = 0; for (const b of list) try { skin ??= await segment(res, "skin"); if (await toneHand(res, b, skin)) n++; } catch (e) { console.warn(e); }
+  return n;
+}
+async function toneHand(res, b, skin) {
+  const A = await cutHand(res, b), pal = Math.hypot(b[0][0] - b[9][0], b[0][1] - b[9][1]); if (!A || !(pal > 8)) return null;
+  const ax = (b[9][0] - b[0][0]) / pal, ay = (b[9][1] - b[0][1]) / pal, far = [b[0][0] - ax * pal * 1.7, b[0][1] - ay * pal * 1.7], e = pal * 0.7;
+  const X = Math.max(0, Math.floor(Math.min(A.X, far[0] - e))), Y = Math.max(0, Math.floor(Math.min(A.Y, far[1] - e))), W = Math.min(res.width, Math.ceil(Math.max(A.X + A.W, far[0] + e))) - X, H = Math.min(res.height, Math.ceil(Math.max(A.Y + A.H, far[1] + e))) - Y;
+  const P = make(W, H); ctx(P).drawImage(res, -X, -Y); const im = ctx(P).getImageData(0, 0, W, H), d = im.data, sk = make(W, H); ctx(sk).drawImage(skin, -X, -Y, res.width, res.height); const K = pixels(sk);
+  const M = make(A.w, A.h), q = ctx(M).createImageData(A.w, A.h); for (let i = 0; i < A.a.length; i++) q.data[4 * i + 3] = 255 * A.a[i]; ctx(M).putImageData(q, 0, 0); const Z = make(W, H), g = ctx(Z); g.imageSmoothingQuality = "high"; g.drawImage(M, A.X - X, A.Y - Y, A.W, A.H); const a = pixels(Z), near = pixels(stretch(blurMask(Z, pal * 0.1), W, H));
+  for (let i = 3; i < a.length; i += 4) if (near[i] > 8 && K[i] > a[i]) a[i] = K[i]; // mép da mặt nạ cắt sót cạnh đồng hồ, vòng tay
+  const side = (x, y) => ((x + X - b[0][0]) * ax + (y + Y - b[0][1]) * ay) / pal, cro = (x, y) => (-(x + X - b[0][0]) * ay + (y + Y - b[0][1]) * ax) / pal, arm = [], hand = [], st = Math.max(1, Math.round(pal / 90));
+  for (let y = 0; y < H; y += st) for (let x = 0; x < W; x += st) {
+    const i = 4 * (y * W + x), s = side(x, y), [r, G, B] = [d[i], d[i + 1], d[i + 2]]; if (!(r > G && r > B && r > 40)) continue; const l = lumOf(r, G, B), v = [l, r / l, G / l, B / l, s];
+    if (s > -1.5 && s < -0.3 && Math.abs(cro(x, y)) < 0.4 && K[i + 3] > 200) arm.push(v); else if (s > 0.1 && a[i + 3] > 245) hand.push(v);
+  }
+  if (arm.length < 150 || hand.length < 150) return null; // Tay áo dài hay cổ tay khuất thì không có gì để so
+  const lit = (L) => { const t = L.map((v) => v[0]).sort((x, y) => x - y)[Math.floor(L.length * 0.4)]; return L.filter((v) => v[0] >= t); }, mid = (L, k, t = 0.5) => { const v = L.map((z) => z[k]).sort((x, y) => x - y); return v[Math.floor(v.length * t)]; }, ca = [1, 2, 3].map((k) => mid(lit(arm), k)), ch = [1, 2, 3].map((k) => mid(lit(hand), k)), up = arm.filter((v) => v[4] > -0.9), low = hand.filter((v) => v[4] < 0.6), gain = up.length > 60 && low.length > 60 ? Math.max(0.85, Math.min(1.25, (mid(lit(up), 0) / mid(lit(low), 0)) ** 0.7)) : 1; // so mu bàn tay với phần cẳng tay sát cổ tay
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = 4 * (y * W + x); if (!a[i + 3]) continue; const s = sat((side(x, y) + 0.3) / 0.45), [r, G, B] = [d[i], d[i + 1], d[i + 2]], l = Math.max(1, lumOf(r, G, B)), warm = sat((r / l - 0.98) * 14), k = (a[i + 3] / 255) * s * s * (3 - 2 * s) * warm; if (k <= 0) continue;
+    const f = 1 + (gain - 1) * sat((250 - l) / 60);
+    for (let c = 0; c < 3; c++) { const t = l * f * (ch[c] + 0.72 * (ca[c] - ch[c]) + 0.65 * (d[i + c] / l - ch[c])); d[i + c] += k * (t - d[i + c]); }
+  }
+  ctx(P).putImageData(im, 0, 0); ctx(res).drawImage(P, X, Y); return { gain, ca, ch, n: [arm.length, hand.length] };
 }
 const KEEP = { tay: "Bàn tay, nhẫn, móng", toc: "Sợi tóc", ren: "Ren, vải, vest", da: "Vân da", hoatai: "Hoa tai", vuongmien: "Vương miện", vung: "Vùng đang tô (hoa, đạo cụ…)", khop: "Khớp chi tiết cả ảnh" };
 async function zoneMask(kind, res, custom) {
@@ -237,6 +264,26 @@ async function zoneMask(kind, res, custom) {
 function shrinkMask(m) {
   const e = blurMask(limit(m, 1600), 7), g = ctx(e), d = g.getImageData(0, 0, e.width, e.height); for (let i = 3; i < d.data.length; i += 4) d.data[i] = Math.max(0, Math.min(255, (d.data[i] - 140) * 2.6)); g.putImageData(d, 0, 0); return e;
 }
+// Chỗ tóc AI trùng ảnh gốc thì lấy thẳng tóc thật: đủ sợi, lọn, độ bóng, độ phồng. Ánh sáng chung kéo theo ảnh AI.
+// Chỗ AI vẽ lọn khác đi, dò lệch, hoặc dính áo và da thì để nguyên tóc AI
+async function realHair(res, orig, F) {
+  const k = Math.min(1, 1280 / Math.max(res.width, res.height)), w = Math.round(res.width * k), h = Math.round(res.height * k), n = w * h, zone = async (c, z) => { try { return alphaOf(await segment(c, z), w, h); } catch { return new Uint8Array(n); } };
+  const A = await zone(orig, "hair"), B = await zone(res, "hair"), a = pixels(stretch(orig, w, h)), b = pixels(stretch(res, w, h)), G = F.gw * F.gh, bend = new Float32Array(G);
+  for (let y = 0; y < F.gh; y++) for (let x = 0; x < F.gw; x++) { const i = y * F.gw + x, e = (j, d) => Math.hypot((F.fx[i] - F.fx[j]) * w, (F.fy[i] - F.fy[j]) * h) / d; bend[i] = Math.max(x ? e(i - 1, w / F.gw) : 0, y ? e(i - F.gw, h / F.gh) : 0, x < F.gw - 1 ? e(i + 1, w / F.gw) : 0, y < F.gh - 1 ? e(i + F.gw, h / F.gh) : 0); }
+  const both = new Float32Array(n), dif = [0, 1, 2].map(() => new Float32Array(n)), bad = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = i % w, y = (i / w) | 0, g = Math.min(F.gh - 1, ((y * F.gh) / h) | 0) * F.gw + Math.min(F.gw - 1, ((x * F.gw) / w) | 0), X = Math.round(x + F.fx[g] * w), Y = Math.round(y + F.fy[g] * h);
+    if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = Y * w + X;
+    if (B[i] > 127 && A[j] > 127) { both[i] = 1; if (bend[g] > 0.35 || F.cf[g] < 0.45) bad[i] = 1; for (let c = 0; c < 3; c++) dif[c][i] = a[4 * j + c] - b[4 * i + c]; }
+  }
+  // So màu từng mảng nhỏ với độ lệch sáng chung quanh đó: lệch nhiều là áo, da hoặc phông cũ lọt vào
+  const fit = (r) => { const v = floatBlur(both, w, h, r); return dif.map((d) => floatBlur(d, w, h, r).map((z, i) => (v[i] > 0.01 ? z / v[i] : 0))); }, fine = fit(0.004), wide = fit(0.05);
+  for (let i = 0; i < n; i++) if (both[i] && Math.max(...[0, 1, 2].map((c) => Math.abs(fine[c][i] - wide[c][i]))) > 26) bad[i] = 1;
+  const off = floatBlur(bad, w, h, 0.007), ok = floatBlur(both.map((v, i) => (v && off[i] < 0.12 ? 1 : 0)), w, h, 0.003), m = make(w, h), d = ctx(m).createImageData(w, h);
+  for (let i = 0; i < n; i++) d.data[4 * i + 3] = 255 * sat((ok[i] - 0.55) * 2.4); ctx(m).putImageData(d, 0, 0);
+  realHair.part = ok.reduce((t, v) => t + (v > 0.7), 0) / Math.max(1, B.reduce((t, v) => t + (v > 127), 0));
+  return mergeZone(res, orig, m, { field: F, mode: "replace", light: 1, strength: 1 });
+}
 async function keepDetails(res, origIm, kinds, o = {}) {
   const notes = [], need = kinds.filter((k) => k !== "tay"), orig = need.length ? stretch(origIm, res.width, res.height) : null;
   let field = null, done = 0;
@@ -244,13 +291,14 @@ async function keepDetails(res, origIm, kinds, o = {}) {
   for (const k of need) {
     o.stage?.("Giữ " + KEEP[k].toLowerCase());
     let m;
-    try { m = await zoneMask(k, res, o.custom); } catch { m = null; }
+    try { m = k === "da" && o.wear ? await segment(res, "face") : await zoneMask(k, res, o.custom); } catch { m = null; }
     if (!m) { notes.push("Không tìm thấy vùng: " + KEEP[k]); continue; }
     field ??= await flowOf(res, orig);
     const whole = ["hoatai", "vuongmien", "vung"].includes(k);
     const r = await mergeZone(res, orig, k === "khop" ? m : o.tight ? shrinkMask(m) : blurMask(m, Math.max(m.width, m.height) * 0.004), {
       field, mode: whole ? "replace" : "detail", light: LIGHT[o.light] ?? 0.65, strength: o.strength ?? 0.9, radius: k === "da" ? 1.2 * unit : 2.4 * unit, tight: o.tight,
     });
+    if (k === "toc") try { const q = await realHair(res, orig, field); if (q.changed) r.changed = q.changed; } catch {}
     if (r.changed) done++;
     else notes.push(KEEP[k] + " không khớp với ảnh gốc nên giữ bản AI");
   }

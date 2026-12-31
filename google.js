@@ -130,7 +130,7 @@ async function nightPack(j, stage, p, o) {
   if (sendFace) try { stage("Cắt mặt"); const f = await faceCrops(p); if (f.length) { q.samples = [...o.samples, ...f]; q.prompt += "\n\n" + f.length + " ảnh cuối là gương mặt thật của người trong ảnh chính, từ trái sang phải. Chỉ dùng để giữ nhận dạng."; } } catch {}
   if (o.samples.length) await prepSamples(o, src, q);
   stage("Đóng gói"); p.layers[0].id ??= crypto.randomUUID();
-  const keepO = Object.fromEntries(["title", "want", "rules", "finish", "engine", "face", "zone", "light", "force", "keepStrength", "gu", "clean", "strength", "only", "oldVeil", "auto", "softOnly", "lightOnly", "model", "res", "grade"].filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+  const keepO = Object.fromEntries(["title", "want", "rules", "finish", "engine", "face", "zone", "light", "force", "keepStrength", "gu", "clean", "strength", "only", "oldVeil", "auto", "softOnly", "lightOnly", "model", "res", "grade", "backdrop", "dress", "newWear"].filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
   keepO.matted = true; keepO.free = freeShot(o);
   keepO.keepZones = (o.keepZones || []).filter((z) => z !== "vung");
   nightBag.push({ key: crypto.randomUUID(), layer: p.layers[0].id, name: p.name, o: keepO, body: await gemBody(src, q) });

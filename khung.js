@@ -8,7 +8,7 @@ const POSE = "\n\nTƯ THẾ (bắt buộc, ưu tiên hơn mọi ý khác và hơ
 // Tóc khóa khi bật Khóa người, trừ khi tự chọn một kiểu ở mục Tóc của kịch bản
 const lockHair = (o) => !o.raw && /Giữ nguyên khuôn mặt, tóc/.test(o.rules || "") && !/^- Tóc:/m.test(o.rules);
 const EDGE = "\n\nVIỀN TÓC: chụp thật trước phông mới, không phải cắt dán. Mép tóc và từng sợi tơ hòa thẳng vào phông mới, kẽ giữa các sợi tóc nhìn xuyên thấy đúng màu phông mới. Không còn màu hay ánh sáng của phông cũ ở mép tóc và kẽ tóc, không viền trắng, không quầng sáng, không đường viền cắt.";
-const HAIR = "\n\nTÓC (bắt buộc, ưu tiên hơn mọi ý khác và hơn ảnh mẫu): giữ y nguyên kiểu tóc từng người trong ảnh đầu tiên: độ dài, màu, thẳng hay xoăn, buộc, búi hay thả, độ phồng, đường ngôi, mái, chân tóc, tóc nằm trước hay sau vai và vị trí từng lọn lớn. Không thêm mái, không thêm lọn tóc bay, không uốn, không duỗi, không búi hay xõa lại. Tóc của người trong ảnh mẫu và mọi câu tả kiểu tóc khác đều bỏ qua. Chỉ được đổi ánh sáng rọi lên tóc." + EDGE;
+const HAIR = "\n\nTÓC (bắt buộc, ưu tiên hơn mọi ý khác và hơn ảnh mẫu): giữ y nguyên kiểu tóc từng người trong ảnh đầu tiên: độ dài, màu, thẳng hay xoăn, buộc, búi hay thả, độ phồng, đường ngôi, mái, chân tóc, tóc nằm trước hay sau vai và vị trí từng lọn lớn. Không thêm mái, không thêm lọn tóc bay, không uốn, không duỗi, không búi hay xõa lại. Tóc của người trong ảnh mẫu và mọi câu tả kiểu tóc khác đều bỏ qua. Tóc phải thật như ảnh chụp gốc: thấy rõ từng sợi và từng lọn, còn đủ vệt bóng, vùng sáng tối trong tóc và độ phồng; không làm mịn, không làm bệt thành mảng, không ép tóc sát đầu. Chỉ được đổi ánh sáng rọi lên tóc." + EDGE;
 // Bỏ các ý tả kiểu tóc trong lời của bộ mẫu, giữ ý nói về ánh sáng trên tóc
 const noHair = (t) => t.split(/(?<=\.)\s+/).map((s) => {
   const L = s.replace(/\.$/, "").split(/,\s*/), K = L.filter((x) => !/(^|\s)(tóc|mái thưa|sợi buông|lọn)/i.test(x) || (/sáng|bóng/i.test(x) && !/viền|tách/i.test(x)));
@@ -60,21 +60,34 @@ const HAIR_MIN = 0.65; // đo thử: cùng kiểu 0.8 đến 1, khác kiểu 0.1
 // Nới ảnh vừa đủ để phủ kín khung, không soi gương mép (sẽ ra hai khuỷu tay). Hở quá 4% thì trả null
 function coverFrame(N, b, W, H) {
   // Phần ảnh thật bên trong N, bỏ viền soi gương đã nới lúc gửi đi
-  const k = b ? N[2] / b.W : 1, I = b ? [N[0] + b.x * k, N[1] + b.y * k, W * k, H * k] : N;
+  const k = b ? N[2] / b.W : 1, I = b ? [N[0] + b.x * k, N[1] + b.y * k, (b.w ?? W) * k, (b.h ?? H) * k] : N;
   const gap = Math.max(I[0] / W, I[1] / H, 1 - (I[0] + I[2]) / W, 1 - (I[1] + I[3]) / H);
   if (gap > 0.04) return null;
   const e = Math.max(1, W / I[2], H / I[3]), w = I[2] * e, h = I[3] * e, hold = (v, lo) => Math.min(0, Math.max(lo, v));
   const x = hold(I[0] - (w - I[2]) / 2, W - w), y = hold(I[1] - (h - I[3]) / 2, H - h);
   return b ? [x - b.x * k * e, y - b.y * k * e, N[2] * e, N[3] * e] : [x, y, w, h];
 }
+// Dải đệm mờ mà AI chép lại quanh ảnh: tìm vạch thẳng nơi độ nét tăng vọt ở từng mép. Trả về phần nét bên trong theo tỉ lệ của ảnh, không có dải thì null
+function innerBox(pic, box) {
+  const k = 720 / Math.max(pic.width, pic.height), w = Math.round(pic.width * k), h = Math.round(pic.height * k), d = pixels(stretch(pic, w, h)), Y = new Float32Array(w * h); for (let i = 0; i < Y.length; i++) Y[i] = lumOf(d[4 * i], d[4 * i + 1], d[4 * i + 2]);
+  const S = 16, side = (n, m, at, most, ends) => { // độ nét từng hàng chia 16 đoạn, đi từ mép vào trong. Vạch thật chạy suốt chiều dài, mép người thì chỉ một khúc
+    const far = Math.round(n * Math.min(0.28, most + 0.07)), R = far + 14, L = new Float32Array(R * S), e0 = Math.round(m * Math.min(0.25, ends)) + 1, step = (m - 2 * e0) / S; for (let a = 0; a < R; a++) for (let b = e0; b < m - e0; b++) L[a * S + Math.min(S - 1, ((b - e0) / step) | 0)] += Math.abs(2 * at(a, b) - at(a, b - 1) - at(a, b + 1)) / step;
+    const mean = (a, b, c) => { let s = 0; for (let i = a; i < b; i++) s += L[i * S + c]; return Math.max(0.1, s / (b - a)); }; let best = 0, top = 1;
+    for (let t = 4; t < far; t++) { const q = Array.from({ length: S }, (_, c) => Math.min(mean(t + 2, t + 6, c), mean(t + 5, t + 13, c)) / Math.max(mean(0, t, c), mean(Math.max(0, t - 4), t, c))).sort((x, y) => x - y), v = Math.max(q[3] / 1.5, q[0] > 0.6 ? q[7] / 2.2 : 0, q[0] > 0.6 ? q[13] / 4 : 0); if (v > top) { top = v; best = t; } }
+    return best ? Math.min(0.3, (best + 3) / n) : 0;
+  }, mx = (1 - box.w / box.W) / 2, my = (1 - box.h / box.H) / 2;
+  const l = side(w, h, (a, b) => Y[b * w + a], mx, my), r = side(w, h, (a, b) => Y[b * w + w - 1 - a], mx, my), t = side(h, w, (a, b) => Y[a * w + b], my, mx), u = side(h, w, (a, b) => Y[(h - 1 - a) * w + b], my, mx);
+  return [l, r, t, u].filter(Boolean).length > 1 ? [l, t, 1 - r, 1 - u] : null;
+}
 async function alignShot(pic, c, o, mask, matted) {
+  const band = matted?.W ? innerBox(pic, { ...matted, w: c.width, h: c.height }) : null;
   if (!mask && !freeShot(o)) try { pic = await fixBody(pic, c); } catch {}
   const W = c.width, H = c.height, b = matted && (matted.W ? matted : matteBox(W, H)), near = (r) => Math.abs(pic.width / pic.height / r - 1) < 0.04;
   let R, cut = false;
   if (b && near(b.W / b.H)) R = [-b.x, -b.y, b.W, b.H];
   else if (near(W / H)) R = [0, 0, W, H];
   else { const k = Math.max(W / pic.width, H / pic.height); cut = true; R = [(W - pic.width * k) / 2, (H - pic.height * k) / 2, pic.width * k, pic.height * k]; }
-  const pad = b && !cut && R[2] === b.W ? R : null; let shot = "", moved = false, gap = null, zoom = 1;
+  const pad = b && !cut && R[2] === b.W ? R : null, real = matted?.W ? band && { W: b.W, H: b.H, x: band[0] * b.W, y: band[1] * b.H, w: (band[2] - band[0]) * b.W, h: (band[3] - band[1]) * b.H } : b; let shot = "", moved = false, gap = null, zoom = 1;
   if (!mask && !freeShot(o)) try {
     const [A, aw] = await facesOf(c), [B, bw, bh] = await facesOf(pic), ka = W / aw;
     const P = A.map((f) => ({ ...f, x: f.x * ka, y: f.y * ka, w: f.w * ka, pts: f.pts.map((p) => [p[0] * ka, p[1] * ka]) }));
@@ -89,19 +102,21 @@ async function alignShot(pic, c, o, mask, matted) {
       if (s > 0.3 && s < 3.5 && (Math.abs(s - 1) > 0.02 || Math.hypot(ax - qx, ay - qy) > 0.01 * Math.max(W, H))) {
         const N = [ax + (R[0] - qx) * s, ay + (R[1] - qy) * s, R[2] * s, R[3] * s];
         // Có viền đệm: AI kéo gần vào viền thì cả khung vẽ ra vẫn dùng được
-        const C = coverFrame(N, R === pad ? b : null, W, H) || (matted?.W && R === pad ? coverFrame(N, null, W, H) : null); zoom = 1 / s;
+        const C = (!band && R === pad && coverFrame(N, b, W, H)) || coverFrame(N, R === pad ? real : null, W, H); zoom = 1 / s;
         if (C) { R = C; moved = true; }
         else if (s > 0.2) gap = N;
         if (!C) shot = s < 0.98 ? "AI vẽ cảnh gần hơn ảnh gốc khoảng " + Math.round((1 / s - 1) * 100) + "%, phần bị mất không bù được, nên chạy lại" : "AI dời người khỏi vị trí gốc, nên chạy lại";
       }
     }
   } catch {}
-  if (!moved && !cut && R[0] === 0) { const z = scalePic(pic); if (shot) z.shot = shot; if (gap) z.gap = gapFrame(pic, gap, R === pad && !matted?.W ? b : null, W, H); z.zoom = zoom; return z; }
+  // Người đã đúng chỗ nhưng dải đệm lấn vào khung: phủ kín bằng phần nét, thiếu nhiều thì để dành chỗ bù mép
+  if (band && R === pad && !moved && !gap) { const C = coverFrame(R, real, W, H); if (C) { R = C; moved = true; } else { gap = R; shot ||= "AI chép cả dải đệm nên thiếu phần mép, nên chạy lại"; } }
+  if (!moved && !cut && R[0] === 0) { const z = scalePic(pic); if (shot) z.shot = shot; if (gap) z.gap = gapFrame(pic, gap, R === pad ? real : null, W, H); z.zoom = zoom; return z; }
   const k = pic.width / R[2], z = make(Math.round(W * k), Math.round(H * k)), f = z.width / W, g = z.height / H;
   const G = ctx(z); G.imageSmoothingQuality = "high"; G.drawImage(pic, R[0] * f, R[1] * g, R[2] * f, R[3] * g);
-  if (cut && !moved) z.reframed = true;
+  if (cut && !moved) z.reframed = true; if (band) z.band = true;
   if (shot) z.shot = shot;
-  if (gap) z.gap = gapFrame(pic, gap, R === pad && !matted?.W ? b : null, W, H); z.zoom = zoom;
+  if (gap) z.gap = gapFrame(pic, gap, R === pad ? real : null, W, H); z.zoom = zoom;
   return z;
 }
 // AI vẽ gần quá: đặt ảnh AI vào đúng cỡ, đúng chỗ trong khung gốc. Trả về khung còn hở và ô [x, y, w, h] đã có hình
@@ -109,7 +124,7 @@ let fillEdge = true;
 const HOLE = "#808080";
 function gapFrame(pic, N, b, W, H) {
   const k = Math.min(pic.width / N[2], 4096 / Math.max(W, H)), z = make(Math.round(W * k), Math.round(H * k)), f = z.width / W, g = z.height / H, u = b ? N[2] / b.W : 1;
-  const I = b ? [N[0] + b.x * u, N[1] + b.y * u, W * u, H * u] : N, x = Math.max(0, I[0] * f), y = Math.max(0, I[1] * g), r = Math.min(z.width, (I[0] + I[2]) * f), d = Math.min(z.height, (I[1] + I[3]) * g), G = ctx(z);
+  const I = b ? [N[0] + b.x * u, N[1] + b.y * u, (b.w ?? W) * u, (b.h ?? H) * u] : N, x = Math.max(0, I[0] * f), y = Math.max(0, I[1] * g), r = Math.min(z.width, (I[0] + I[2]) * f), d = Math.min(z.height, (I[1] + I[3]) * g), G = ctx(z);
   G.fillStyle = HOLE; G.fillRect(0, 0, z.width, z.height); G.imageSmoothingQuality = "high";
   G.save(); G.beginPath(); G.rect(x, y, r - x, d - y); G.clip(); G.drawImage(pic, N[0] * f, N[1] * g, N[2] * f, N[3] * g); G.restore();
   return { frame: z, box: [x, y, r - x, d - y] };
@@ -133,23 +148,103 @@ async function paintPad(src, q, o, P, signal) {
   if (!r.shot && lockHair(o) && !o.exact) try { if ((await hairMatch(src, r)) < HAIR_MIN) r.shot = "AI đổi kiểu tóc so với ảnh gốc, nên chạy lại"; } catch {}
   return r;
 }
-const badFrame = (r) => /gần hơn|dời người/.test(r.shot || "");
+const badFrame = (r) => /gần hơn|dời người|dải đệm/.test(r.shot || "");
 async function paintLocked(src, q, o, signal, stage) {
   const key = padKey(o), known = !q.ready && zoomMem.get(key); let a = known ? await paintPad(src, q, o, known, signal) : await paintAI(src, q, signal); if (!badFrame(a)) return a;
   // Chỉ lấy sáng màu thì phần AI đã vẽ là đủ để đọc, không cần vẽ lại
   if (o.lightOnly && a.gap) return ringFrom(src, a.gap, true);
   if (!fillEdge) return a;
+  // Lượt này đã có viền đệm, phần thiếu chỉ là mép: bù luôn, khỏi tốn thêm một lượt vẽ
+  if (a.band && a.gap && a.gap.box[2] * a.gap.box[3] > 0.72 * a.gap.frame.width * a.gap.frame.height) { stage("Bù phần mép còn thiếu"); const z = await ringFrom(src, a.gap, false, o.scene && { signal }); z.ring = true; if (!z.weak) return z; }
   const P = Math.min(1.75, Math.max(1.25, (known || 1) * 1.15, (a.zoom || 1) * 1.12)); stage("AI vẽ gần hơn gốc, đang vẽ lại có viền đệm"); zoomMem.set(key, P);
   const b = await paintPad(src, q, o, P, signal); if (!badFrame(b)) return b;
   // Vẫn sai: dùng bản lệch ít hơn, phần viền hở lấy từ ảnh gốc đã đổi theo màu mới
   const best = [a, b].filter((r) => r.gap).sort((x, y) => y.gap.box[2] * y.gap.box[3] / (y.gap.frame.width * y.gap.frame.height) - x.gap.box[2] * x.gap.box[3] / (x.gap.frame.width * x.gap.frame.height))[0]; if (!best) return b;
-  stage("Ghép viền từ ảnh gốc"); const z = await ringFrom(src, best.gap); z.ring = true; return z;
+  stage("Ghép viền từ ảnh gốc"); const z = await ringFrom(src, best.gap, false, o.scene && { signal }); z.ring = true; return z;
 }
-async function ringFrom(src, { frame, box: [x, y, w, h] }, toneOnly) {
+async function ringFrom(src, { frame, box: [x, y, w, h] }, toneOnly, scene) {
   const W = frame.width, H = frame.height, base = stretch(src, W, H), k = 1152 / Math.max(W, H), a = Math.round(W * k), b = Math.round(H * k), s = pixels(stretch(base, a, b)), t = pixels(stretch(frame, a, b)), m = new Uint8Array(a * b); for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) m[j * a + i] = i > x * k + 4 && j > y * k + 4 && i < (x + w) * k - 5 && j < (y + h) * k - 5 ? 1 : 0;
   const d = pixels(base), r = await fx("relight", { src: s, ai: t, w: a, h: b, data: d, W, H, safe: true, only: m }, [s.buffer, t.buffer, d.buffer]); ctx(base).putImageData(new ImageData(r.data, W, H), 0, 0); if (toneOnly) return base;
-  const e = Math.round(Math.max(W, H) * 0.02), M = make(W, H), g = ctx(M), L = x > 1 ? x + e * 1.7 : -4 * e, T = y > 1 ? y + e * 1.7 : -4 * e, R = x + w < W - 1 ? x + w - e * 1.7 : W + 4 * e, U = y + h < H - 1 ? y + h - e * 1.7 : H + 4 * e;
-  g.filter = "blur(" + e / 1.5 + "px)"; g.fillRect(L, T, R - L, U - T); g.filter = "none"; g.globalCompositeOperation = "source-in"; g.drawImage(frame, 0, 0); ctx(base).drawImage(M, 0, 0); return base;
+  let D = [0, 0, 0, 0]; if (scene) try { D = await ringBack(src, frame, [x, y, w, h], base, scene); } catch {}
+  const e = Math.round(Math.max(W, H) * 0.02), M = make(W, H), g = ctx(M), L = x > 1 ? x + e * 1.7 + D[0] : -4 * e, T = y > 1 ? y + e * 1.7 + D[1] : -4 * e, R = x + w < W - 1 ? x + w - e * 1.7 - D[2] : W + 4 * e, U = y + h < H - 1 ? y + h - e * 1.7 - D[3] : H + 4 * e;
+  g.filter = "blur(" + e / 1.5 + "px)"; g.fillRect(L, T, R - L, U - T); g.filter = "none"; g.globalCompositeOperation = "source-in"; g.drawImage(frame, 0, 0); ctx(base).drawImage(M, 0, 0); if (D.weak) base.weak = true; return base;
+}
+// Phông đã đổi thì mép không lấy phông cũ: soi gương phông mới đã xóa người ra ngoài, rồi đặt phần người của ảnh gốc lên
+async function ringBack(src, frame, [x, y, w, h], base, job) {
+  const W = base.width, H = base.height; // lùi vào 2 điểm: hàng ngoài cùng còn lẫn màu nền trống
+  { const l = x > 1 ? 2 : 0, t = y > 1 ? 2 : 0, r = x + w < W - 1 ? 2 : 0, u = y + h < H - 1 ? 2 : 0; [x, y, w, h] = [Math.ceil(x) + l, Math.ceil(y) + t, Math.floor(x + w) - r - Math.ceil(x) - l, Math.floor(y + h) - u - Math.ceil(y) - t]; }
+  const B = make(Math.round(w), Math.round(h)); ctx(B).drawImage(frame, -x, -y);
+  const k = 480 / Math.max(B.width, B.height), a = Math.round(B.width * k), b = Math.round(B.height * k), who = alphaOf(await segment(B, "person"), a, b), near = floatBlur(Float32Array.from(who, (v) => (v > 60 ? 1 : 0)), a, b, 0.012), grown = near.map((v) => (v > 0.06 ? 1 : 0)), F = fillFrom(stretch(B, a, b), grown, a, b), soft = floatBlur(grown, a, b, 0.006), P = make(a, b), d = ctx(P).createImageData(a, b);
+  for (let i = 0; i < a * b; i++) d.data.set([F[i * 3], F[i * 3 + 1], F[i * 3 + 2], Math.min(1, soft[i] * 1.6) * 255], i * 4); ctx(P).putImageData(d, 0, 0); const q = ctx(B); q.imageSmoothingQuality = "high"; q.drawImage(P, 0, 0, B.width, B.height);
+  // Tông của người đo riêng ở chỗ hai ảnh cùng là người và cùng chất màu (da, tóc), không để màu phông mới nhuộm sang
+  let seg = await segment(src, "person"); const rough = seg;
+  try { const f = await withEngine(job, () => cutMask(src, "")), z = make(W, H), q = ctx(z); q.imageSmoothingQuality = "high"; q.filter = "blur(" + Math.round(Math.max(W, H) * 0.004) + "px)"; for (let i = 0; i < 4; i++) q.drawImage(rough, 0, 0, W, H); q.filter = "none"; q.globalCompositeOperation = "source-in"; q.drawImage(f, 0, 0, W, H); seg = z; } catch (e) { if (job.signal.aborted) throw e; }
+  const kk = 480 / Math.max(W, H), A = Math.round(W * kk), D = Math.round(H * kk), own = alphaOf(seg, A, D), op = pixels(stretch(src, A, D)), fp = pixels(stretch(frame, A, D)), rs = [[], [], []], X0 = x * kk, Y0 = y * kk, X1 = (x + w) * kk, Y1 = (y + h) * kk;
+  const inAi = (i, j) => i > X0 + 2 && j > Y0 + 2 && i < X1 - 3 && j < Y1 - 3 && who[Math.min(b - 1, Math.round(((j - Y0) / kk) * k)) * a + Math.min(a - 1, Math.round(((i - X0) / kk) * k))] > 200;
+  for (let j = 0; j < D; j++) for (let i = 0; i < A; i++) { const n = j * A + i; if (own[n] < 200 || !inAi(i, j)) continue; const u = [0, 1, 2].map((c) => (fp[4 * n + c] + 6) / (op[4 * n + c] + 6)), v = Math.cbrt(u[0] * u[1] * u[2]); if (v > 0.6 && v < 1.7 && u.every((t) => Math.abs(t / v - 1) < 0.18)) u.forEach((t, c) => rs[c].push(t)); }
+  const gain = rs.map((L) => (L.length > 60 ? Math.max(0.75, Math.min(1.35, L.sort((p, q) => p - q)[L.length >> 1])) : 1));
+  // Ngay sát mép: đồ của ảnh gốc khác đồ mới thì phần bù sẽ lộ đồ cũ
+  // So từng ô to (hoa văn nhỏ lệch vài điểm không tính), ô nào hai ảnh cùng là người mới so màu
+  const Q = Math.max(4, Math.round(D / 60)), rimW = D * 0.05; let far = 0, all = 0;
+  for (let J = 0; J + Q <= D; J += Q) for (let I = 0; I + Q <= A; I += Q) {
+    const mx = I + Q / 2, my = J + Q / 2; if (I < X0 + 2 || J < Y0 + 2 || I + Q > X1 - 3 || J + Q > Y1 - 3 || !((X0 > 1 && mx < X0 + rimW) || (Y0 > 1 && my < Y0 + rimW) || (X1 < A - 1 && mx > X1 - rimW) || (Y1 < D - 1 && my > Y1 - rimW))) continue;
+    let o = 0, n = 0; const t = [0, 0, 0]; for (let j = J; j < J + Q; j++) for (let i = I; i < I + Q; i++) { const e = j * A + i; o += own[e] > 200; n += inAi(i, j); for (let c = 0; c < 3; c++) t[c] += op[4 * e + c] * gain[c] - fp[4 * e + c]; }
+    const F = Q * Q * 0.9; if (o < F || n < F) continue; all++; if (t.reduce((q, v) => q + Math.abs(v), 0) / (Q * Q) > 75) far++;
+  }
+  const man = make(W, H), m = ctx(man), T = stretch(src, W, H), td = ctx(T).getImageData(0, 0, W, H); for (let i = 0; i < td.data.length; i += 4) for (let c = 0; c < 3; c++) td.data[i + c] *= gain[c]; ctx(T).putImageData(td, 0, 0);
+  // Rìa người còn dính màu phông cũ: lấy màu từ phía trong lan ra mép
+  const cut = make(W, H), n = ctx(cut), out = make(W, H), v = ctx(out), rw = Math.max(2, Math.round(Math.max(W, H) * 0.0022)); v.fillRect(0, 0, W, H); v.globalCompositeOperation = "destination-out"; v.imageSmoothingQuality = "high"; v.drawImage(seg, 0, 0, W, H);
+  n.drawImage(T, 0, 0); n.globalCompositeOperation = "destination-in"; n.drawImage(seg, 0, 0, W, H); n.globalCompositeOperation = "destination-out"; n.filter = "blur(" + rw + "px)"; for (let i = 0; i < 4; i++) n.drawImage(out, 0, 0);
+  m.imageSmoothingQuality = "high"; m.drawImage(T, 0, 0); m.filter = "blur(" + rw * 2 + "px)"; for (let i = 0; i < 6; i++) m.drawImage(cut, 0, 0); m.filter = "none"; m.drawImage(cut, 0, 0); m.globalCompositeOperation = "destination-in"; m.drawImage(seg, 0, 0, W, H);
+  const g = ctx(base); g.drawImage(B, 0, 0, W, H); mirrorIn(g, B, [x, y, w, h]); if (!(all > 3 && far / all > 0.4)) { g.drawImage(man, 0, 0); return [0, 0, 0, 0]; }
+  // Đồ mới khác đồ cũ: kéo dài chính người AI vẽ ra tới mép. Ảnh gốc chỉ góp da và tóc nào nối liền với bản AI
+  const ai = make(B.width, B.height); ctx(ai).drawImage(frame, -x, -y); let fine = await segment(ai, "person"); try { fine = await withEngine(job, () => cutMask(ai, "")); } catch (e) { if (job.signal.aborted) throw e; }
+  let legs = false, ok = null, aiSkin = new Uint8Array(a * b), z = growOut(ai, fine, [x, y, w, h], W, H); try { ok = alphaOf(await segment(src, "skin"), A, D); aiSkin = alphaOf(await segment(ai, "skin"), a, b); } catch {}
+  // AI cắt sát gấu váy, còn quá ít da để kéo dài: lấy chân thật của ảnh gốc, nối ngược lên tới gấu
+  if (ok && z.far[3] > 4) {
+    let top = D; const line = (j) => { let n = 0, k = 0; for (let i = 0; i < A; i++) if (own[j * A + i] > 200) { n++; k += ok[j * A + i] > 128; } return n > A * 0.03 && k / n > 0.95; }; while (top > Y1 - 3 && line(top - 1)) top--;
+    const e = Math.round(Y1 - 5), sk = [0, 0, 0], tone = [[], [], []]; let n = 0, near = 0, all = 0; for (let j = Math.min(D - 2, top + 2); j < Math.min(D, top + 11); j++) for (let i = 0; i < A; i++) if (own[j * A + i] > 200 && ok[j * A + i] > 128) { n++; for (let c = 0; c < 3; c++) sk[c] += op[4 * (j * A + i) + c] * gain[c]; }
+    const skinAi = (i, j) => aiSkin[Math.min(b - 1, Math.round(((j - Y0) / kk) * k)) * a + Math.min(a - 1, Math.round(((i - X0) / kk) * k))] > 128;
+    for (let j = e - 3; j <= e; j++) for (let i = 0; i < A; i++) if (inAi(i, j)) { const q = skinAi(i, j); if (j === e) { all++; near += q; } if (q) for (let c = 0; c < 3; c++) tone[c].push(fp[4 * (j * A + i) + c]); }
+    if (D - top > D * 0.012 && all > 3 && near / all > 0.4 && tone[0].length > 20 && n > 20) {
+      legs = true; const f = Math.max(H * 0.008, Math.min(z.used[3], H * 0.03)), v0 = Math.min(H - 4, Math.round((top + 3) / kk)), y0 = Math.round(y + h - f - 3), leg = make(W, H - v0); ctx(leg).drawImage(man, 0, -v0);
+      const mid = tone.map((L, c) => Math.max(0.6, Math.min(1.5, L.sort((p, q) => p - q)[L.length >> 1] / (sk[c] / n)))), lum = Math.cbrt(mid[0] * mid[1] * mid[2]), ld = ctx(leg).getImageData(0, 0, W, H - v0); for (let i = 0; i < ld.data.length; i += 4) for (let c = 0; c < 3; c++) ld.data[i + c] *= lum; ctx(leg).putImageData(ld, 0, 0);
+      const up = v0 > y0 ? growOut(leg, null, [0, v0 - y0, W, H - v0], W, H - y0).pic : leg; g.drawImage(up, 0, Math.min(v0, y0)); z = growOut(ai, fine, [x, y, w, h], W, H, true);
+      const q = ctx(z.pic), G = q.createLinearGradient(0, y + h - f, 0, y + h); G.addColorStop(0, "rgba(0,0,0,0)"); G.addColorStop(1, "#000"); q.globalCompositeOperation = "destination-out"; q.fillStyle = G; q.fillRect(0, y + h - f, W, f + 2); // chỗ nối tan dần
+    }
+  }
+  g.drawImage(z.pic, 0, 0); // Phải mượn chân ảnh gốc, kéo quá xa, hoặc AI cắt ngang giữa áo váy mà thiếu nhiều: giãn vải sẽ lộ
+  let body = 0, bare = 0; { const j = b - 3; for (let i = 0; i < a; i++) if (who[j * a + i] > 200) { body++; bare += aiSkin[j * a + i] > 128; } }
+  if (legs || z.far.some((v) => v > 10) || (z.far[3] && H - y - h > H * 0.04 && bare < body * 0.6)) z.used.weak = true;
+  try {
+    const hr = alphaOf(await segment(src, "hair"), A, D), use = new Float32Array(A * D), list = [], zone = (i, j) => i < X0 + rimW || j < Y0 + rimW || i > X1 - rimW || j > Y1 - rimW;
+    const may = (i, j) => i >= 0 && j >= 0 && i < A && j < D && zone(i, j) && own[j * A + i] > 128 && Math.max(ok[j * A + i], hr[j * A + i]) > 128;
+    // Từng mảng da, tóc liền nhau: phải chạm ra ngoài ô AI và trùng khít bản AI ở phần chung, không thì thành hai bàn tay chồng nhau
+    const seen = new Uint8Array(A * D), like = (e) => [0, 1, 2].reduce((v, c) => v + Math.abs(op[4 * e + c] * gain[c] - fp[4 * e + c]), 0) < 60, deep = (i, j) => i > X0 + 3 && j > Y0 + 3 && i < X1 - 4 && j < Y1 - 4;
+    for (let j = 0; j < D; j++) for (let i = 0; i < A; i++) { if (seen[j * A + i] || !may(i, j)) continue; const part = []; let inn = 0, hit = 0, outside = 0; seen[j * A + i] = 1; list.push(i, j);
+      while (list.length) { const v = list.pop(), u = list.pop(), e = v * A + u; part.push(e); if (deep(u, v)) { inn++; if (inAi(u, v) && like(e)) hit++; } else outside++; for (const [q, t] of [[u + 1, v], [u - 1, v], [u, v + 1], [u, v - 1]]) if (may(q, t) && !seen[t * A + q]) { seen[t * A + q] = 1; list.push(q, t); } }
+      if (outside > 20 && inn > 20 && hit / inn > 0.85) for (const e of part) use[e] = 1; }
+    const K = make(A, D), kd = ctx(K).createImageData(A, D), soft = floatBlur(use, A, D, 0.003); for (let i = 0; i < A * D; i++) kd.data[4 * i + 3] = Math.max(0, Math.min(1, soft[i] * 2 - 0.5)) * 255; ctx(K).putImageData(kd, 0, 0);
+    m.globalCompositeOperation = "destination-in"; m.drawImage(K, 0, 0, W, H); g.drawImage(man, 0, 0);
+  } catch {}
+  return z.used;
+}
+// Kéo dài người trong ô ảnh AI ra kín khung W x H. Trả về lớp người và bề rộng dải bên trong đã giãn ở từng mép [trái, trên, phải, dưới]
+function growOut(F, mask, [x, y, w, h], W, H, stop) {
+  const P = make(F.width, F.height), p = ctx(P); p.drawImage(F, 0, 0); if (mask) { p.globalCompositeOperation = "destination-in"; p.drawImage(mask, 0, 0, F.width, F.height); }
+  const k = 480 / Math.max(F.width, F.height), a = Math.round(F.width * k), b = Math.round(F.height * k), d = pixels(stretch(F, a, b)), who = alphaOf(mask || F, a, b);
+  // Dải sát mép còn cùng một chất (da, hay cùng tấm vải) dài tới đâu: gặp gấu quần, cổ tay thì dừng để không kéo dài theo
+  const same = (n, len, at, rim) => { const top = Math.max(3, Math.min(Math.round(n * (mask ? 0.12 : 0.8)), Math.round(rim * 1.5))); let t = 2; for (; t < top; t++) { let all = 0, bad = 0; for (let i = 2; i < len - 2; i++) { const u = at(i, 1), v = at(i, t); if (who[u] < 200) continue; all++; let q = who[v] < 128 ? 99 : 0; for (let c = 0; c < 3; c++) q += Math.abs(d[4 * u + c] - d[4 * v + c]); if (q > 70) bad++; } if (all && bad / all > 0.15) break; } return Math.max(2, t - 2) / k; };
+  const rim = [x, y, W - x - w, H - y - h].map((v) => (v > 1 ? v : 0)), used = [0, 0, 0, 0]; if (stop) rim[3] = 0; if (rim[0]) used[0] = same(a, b, (i, t) => i * a + t, rim[0] * k); if (rim[1]) used[1] = same(b, a, (i, t) => t * a + i, rim[1] * k); if (rim[2]) used[2] = same(a, b, (i, t) => i * a + a - 1 - t, rim[2] * k); if (rim[3]) used[3] = same(b, a, (i, t) => (b - 1 - t) * a + i, rim[3] * k);
+  // Vị trí nguồn tăng chậm dần theo log: chỗ bắt đầu giãn không thấy vạch
+  const map = (T, D) => { let lo = 1e-7, hi = 10; for (let i = 0; i < 60; i++) { const c = Math.sqrt(lo * hi); Math.log(1 + c * T) / c > D ? (lo = c) : (hi = c); } return (t) => Math.log(1 + lo * t) / lo; };
+  const pass = (im, n, N, o, r0, r1, d0, d1, up) => { // giãn một chiều: n là cỡ nguồn, N cỡ đích, o chỗ đặt
+    const z = up ? make(im.width, N) : make(N, im.height), g = ctx(z), put = (s, sl, t, tl) => (up ? g.drawImage(im, 0, s, im.width, sl, 0, t, im.width, tl) : g.drawImage(im, s, 0, sl, im.height, t, 0, tl, im.height)); g.imageSmoothingQuality = "high";
+    const i0 = Math.round(d0), i1 = Math.round(d1), oo = Math.round(o); put(i0, n - i0 - i1, oo + i0, n - i0 - i1);
+    if (r0) { const T = oo + i0, f = map(T, i0 - 1); for (let t = 0; t < T; t++) put(Math.max(0, i0 - f(t + 1)), Math.max(0.05, f(t + 1) - f(t)), T - 1 - t, 1); }
+    if (r1) { const s = oo + n - i1, T = N - s, f = map(T, i1 - 1); for (let t = 0; t < T; t++) put(Math.min(n - 1, n - i1 + f(t)), Math.max(0.05, f(t + 1) - f(t)), s + t, 1); } return z;
+  };
+  return { pic: pass(pass(P, P.width, W, x, rim[0], rim[2], used[0], used[2], false), P.height, H, y, rim[1], rim[3], used[1], used[3], true), used, far: rim.map((v, i) => (v && who.some((q, n) => q > 200 && [n % a < 2, n < 2 * a, n % a > a - 3, n >= (b - 2) * a][i]) ? v / used[i] : 0)) };
 }
 // ---- Tỉ lệ đầu và thân: đo bằng gương mặt và hai bàn tay, chỉ làm khi ảnh có một người ----
 const PALM = [0, 5, 9, 13, 17];
@@ -333,13 +428,48 @@ async function paintTrue(src, q, o, j, stage) {
   if (o.exact) return b;
   stage("Giữ người thật, chỉ lấy phông mới"); const z = await keepWho(j, src, b, stage); z.who = true; return z;
 }
+// Đốm phông rời: không dính vào người, sáng hơn phông quanh nó và tròn gọn. Sợi tóc rời thì mảnh hoặc tối nên giữ lại
+function dropSpecks(d, A, B, W, H) {
+  const N = W * H, seen = new Uint8Array(N), max = N * 0.0005;
+  for (let s = 0; s < N; s++) if (!seen[s] && d[4 * s + 3] > 8) {
+    const L = [s]; seen[s] = 1; let a = W, b = H, e = 0, f = 0, lift = 0;
+    for (let q = 0; q < L.length; q++) { const i = L[q], x = i % W, y = (i / W) | 0; a = Math.min(a, x); e = Math.max(e, x); b = Math.min(b, y); f = Math.max(f, y); lift += lumOf(A[4 * i], A[4 * i + 1], A[4 * i + 2]) - lumOf(B[4 * i], B[4 * i + 1], B[4 * i + 2]);
+      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = x + u, Y = y + v, t = Y * W + X; if (X >= 0 && Y >= 0 && X < W && Y < H && !seen[t] && d[4 * t + 3] > 8) { seen[t] = 1; L.push(t); } } }
+    const m = Math.max(e - a, f - b) + 1; if (L.length < max && ((lift > 0 && L.length > m * m * 0.12) || m < 5)) for (const i of L) d[4 * i + 3] = 0;
+  }
+}
 // Phông gốc trơn thì tách người theo độ chênh với phông: mép tóc mịn, áo không thủng. Phông rối thì giữ mặt nạ có sẵn
 async function fineWho(src, m, box, pa, w, h) {
   const S = stretch(src, w, h), near = floatBlur(Float32Array.from(pa, (v) => (v > 60 ? 1 : 0)), w, h, 0.02), Old = fillFrom(S, near.map((v) => (v > 0.04 ? 1 : 0)), w, h), sd = pixels(S); let e = 0, n = 0;
   for (let i = 0; i < w * h; i++) if (near[i] < 0.03 && i < w * h * 0.7) { e += Math.abs(lumOf(sd[4 * i], sd[4 * i + 1], sd[4 * i + 2]) - lumOf(Old[3 * i], Old[3 * i + 1], Old[3 * i + 2])); n++; } if (!n || e / n > 7) return m;
+  // Bóng người đổ lên phông: cùng sắc với phông, chỉ tối hơn và mịn. Coi là phông, tóc nằm trên bóng thì so với màu bóng
+  const N = w * h, y = Float32Array.from(near, (_, i) => lumOf(sd[4 * i], sd[4 * i + 1], sd[4 * i + 2])), y1 = floatBlur(y, w, h, 0.004), rough = floatBlur(y.map((v, i) => Math.abs(v - y1[i])), w, h, 0.004), dim = new Float32Array(N), Dark = Float32Array.from(Old);
+  for (let i = 0; i < N; i++) { if (pa[i] > 60) continue; let ab = 0, bb = 1; for (let c = 0; c < 3; c++) { ab += sd[4 * i + c] * Old[3 * i + c]; bb += Old[3 * i + c] ** 2; } const s = ab / bb; let e = 0; for (let c = 0; c < 3; c++) e = Math.max(e, Math.abs(sd[4 * i + c] - s * Old[3 * i + c])); // Bóng gắt gần đen vẫn ngả màu phông, tóc và áo đen thì không
+    const hue = (d, j) => { const m = (d[j] + d[j + 1] + d[j + 2]) / 3; return [d[j] - m, d[j + 1] - m, d[j + 2] - m, m || 1]; }, u = hue(Old, 3 * i), v = hue(sd, 4 * i), z = u[0] ** 2 + u[1] ** 2 + u[2] ** 2, sure = z > (u[3] * 0.18) ** 2 ? (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / z / (v[3] / u[3]) : 0, tint = sure > 0.7; // sợi tóc lẫn phông thì nhạt sắc hơn 1, bóng thì đậm hơn
+    if (s > (tint ? 0.1 : 0.3) && s < 0.95 && e < 11 && rough[i] < (sure > 1 ? 14 : 5)) dim[i] = 1; }
+  // Máy tách người hay gộp mảng bóng sát đầu vào người. Phía trên cằm, ngoài tóc, liền với bóng mà đúng sắc phông thì vẫn là bóng
+  let lost = null; if (dim.some((v) => v)) try {
+    const [hair, face] = await Promise.all(["hair", "face"].map(async (z) => alphaOf(await segment(src, z), w, h))), wide = floatBlur(Float32Array.from(hair, (v) => (v > 90 ? 1 : 0)), w, h, 0.004); let chin = 0; for (let i = 0; i < N; i++) if (face[i] > 127) chin = (i / w) | 0;
+    const like = (i) => { if (pa[i] <= 60 || wide[i] > 0.3 || face[i] > 40) return false; const o = [0, 1, 2].map((c) => Old[3 * i + c]), v = [0, 1, 2].map((c) => sd[4 * i + c]), m = (o[0] + o[1] + o[2]) / 3, n = (v[0] + v[1] + v[2]) / 3; let p = 0, z = 0; for (let c = 0; c < 3; c++) { p += (o[c] - m) * (v[c] - n); z += (o[c] - m) ** 2; } return z > (m * 0.18) ** 2 && n < m * 0.85 && p / z / (n / m) > 0.75; };
+    const L = [], at = new Float32Array(N), far = h * 0.06; for (let i = 0; i < chin * w; i++) if (dim[i]) { L.push(i); at[i] = 1; }
+    for (let q = 0; q < L.length; q++) { const i = L[q], X = i % w; if (at[i] > far) continue; for (const t of [X && i - 1, X < w - 1 && i + 1, i - w, i + w]) if (t > 0 && t < chin * w && !at[t] && like(t)) { at[t] = at[i] + 1; L.push(t); } }
+    const hit = Float32Array.from(at, (v, i) => (v && pa[i] > 60 ? 1 : 0)); if (hit.some((v) => v)) { lost = floatBlur(hit, w, h, 0.002); for (let i = 0; i < N; i++) if (hit[i]) dim[i] = 1; }
+  } catch {}
+  const deep = new Float32Array(N); for (const q of [0.02, 0.006]) { const V = floatBlur(dim, w, h, q), C = [0, 1, 2].map((c) => floatBlur(dim.map((v, i) => v * sd[4 * i + c]), w, h, q)); for (let i = 0; i < N; i++) { const a = sat(V[i] * 5); if (!a) continue; deep[i] = Math.max(deep[i], a); for (let c = 0; c < 3; c++) Dark[3 * i + c] += (C[c][i] / V[i] - Dark[3 * i + c]) * a; } }
+  fineWho.back = Dark; fineWho.dim = dim;
   const k = Math.min(1, 2400 / Math.max(src.width, src.height)), W = Math.round(src.width * k), H = Math.round(src.height * k), P = make(w, h), pd = ctx(P).createImageData(w, h); for (let i = 0; i < w * h; i++) pd.data.set([Old[3 * i], Old[3 * i + 1], Old[3 * i + 2], 255], 4 * i); ctx(P).putImageData(pd, 0, 0);
-  const A = pixels(stretch(src, W, H)), B = pixels(stretch(P, W, H)), core = alphaOf(blurMask(stretch(m, W, H), Math.max(W, H) * 0.004), W, H), out = make(W, H), im = ctx(out).createImageData(W, H);
-  for (let i = 0; i < W * H; i++) { const d = Math.max(Math.abs(A[4 * i] - B[4 * i]), Math.abs(A[4 * i + 1] - B[4 * i + 1]), Math.abs(A[4 * i + 2] - B[4 * i + 2])), a = sat((d - 14) / 46), c = sat((core[i] - 225) / 28); im.data[4 * i + 3] = 255 * Math.max(c, a); } ctx(out).putImageData(im, 0, 0); return out;
+  const A = pixels(stretch(src, W, H)), B = pixels(stretch(P, W, H)), Z = make(w, h), zd = ctx(Z).createImageData(w, h), core = alphaOf(blurMask(stretch(m, W, H), Math.max(W, H) * 0.004), W, H), out = make(W, H), im = ctx(out).createImageData(W, H);
+  for (let i = 0; i < N; i++) zd.data.set([Dark[3 * i], Dark[3 * i + 1], Dark[3 * i + 2], 255], 4 * i); ctx(Z).putImageData(zd, 0, 0); const D = pixels(stretch(Z, W, H));
+  if (lost) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = lost[Math.min(h - 1, ((y * h) / H) | 0) * w + Math.min(w - 1, ((x * w) / W) | 0)]; if (v > 0.05) core[y * W + x] *= 1 - sat(v * 2); }
+  // Phông có vân loang: đo độ loang ở vùng trống. Đốm nằm trong mức loang đó, hoặc lệch màu ngược hướng với tóc và áo sát đó, là phông chứ không phải người
+  const diff = (i) => { // khoảng cách tới dải màu từ phông sáng đến phông trong bóng
+    let t = 0, u = 0; for (let e = 4 * i; e < 4 * i + 3; e++) { const v = D[e] - B[e]; t += (A[e] - B[e]) * v; u += v * v; } t = u > 48 ? Math.min(1.1, Math.max(0, t / u)) : 0; let m = 0; for (let e = 4 * i; e < 4 * i + 3; e++) m = Math.max(m, Math.abs(A[e] - B[e] - t * (D[e] - B[e]))); return m;
+  }, hist = new Uint32Array(256); let all = 0; for (let y = 0; y < H * 0.9; y += 3) for (let x = 0; x < W; x += 3) if (near[Math.min(h - 1, ((y * h) / H) | 0) * w + Math.min(w - 1, ((x * w) / W) | 0)] < 0.01) { hist[Math.min(255, diff(y * W + x) | 0)]++; all++; }
+  const at = (p) => { let s = 0; for (let v = 0; v < 256; v++) if ((s += hist[v]) >= all * p) return v; return 14; }, lo = Math.max(14, Math.min(26, at(0.95))), hi = Math.max(14, Math.min(48, at(0.997) + 4)); let F = null;
+  if (hi > 16) { const f = fillFrom(S, Float32Array.from(pa, (v) => (v > 200 ? 0 : 1)), w, h), z = make(w, h), q = ctx(z).createImageData(w, h); for (let i = 0; i < w * h; i++) q.data.set([f[3 * i], f[3 * i + 1], f[3 * i + 2], 255], 4 * i); ctx(z).putImageData(q, 0, 0); F = pixels(stretch(z, W, H)); }
+  fineWho.noise = [lo, hi];
+  for (let i = 0; i < W * H; i++) { const d = diff(i); let cut = 14; if (F) { let t = 0, u = 0; for (let e = 0; e < 3; e++) { const v = F[4 * i + e] - B[4 * i + e]; t += (A[4 * i + e] - B[4 * i + e]) * v; u += v * v; } const s = sat((t / Math.max(u, 400) - 0.05) / 0.25); cut = hi + (lo - hi) * s; } const a = sat((d - cut) / 46), c = sat((core[i] - 225) / 28); im.data[4 * i + 3] = 255 * Math.max(c, a); }
+  dropSpecks(im.data, A, B, W, H); ctx(out).putImageData(im, 0, 0); return out;
 }
 async function keepWho(j, src, pic, stage) {
   const W = src.width, H = src.height, over = stretch(pic, W, H), k = 640 / Math.max(W, H), w = Math.round(W * k), h = Math.round(H * k), m = await matteOf(j, src, stage), S = stretch(src, w, h), V = stretch(over, w, h);
@@ -371,6 +501,9 @@ async function cleanHair(c, orig) {
   const B = await fillBack(A, who, w, h), Old = await fillBack(O, was, w, h), od = ctx(O).getImageData(0, 0, w, h).data;
   const nearHair = await blurBack(hair, w, h, 0.02), nearBg = await blurBack(who.map((v) => 1 - v), w, h, 0.03), other = await blurBack(who.map((v, i) => (v && !hair[i] ? 1 : 0)), w, h, 0.005);
   const Hc = await fillBack(A, hair.map((v) => 1 - v), w, h), inside = await blurBack(hair, w, h, 0.0025);
+  // Phông có vân loang thì vệt sáng ngang mức vân là của phông, không phải quầng phông cũ: đo mức vân ở vùng trống gần tóc
+  const ad = pixels(A), wideHair = floatBlur(hair, w, h, 0.08), up = [], anyUp = []; for (let i = 0; i < n; i += 2) if (!who[i] && nearBg[i] > 0.97) { const v = lumOf(ad[4 * i], ad[4 * i + 1], ad[4 * i + 2]) - lumOf(B[3 * i], B[3 * i + 1], B[3 * i + 2]); (wideHair[i] > 0.01 ? up : anyUp).push(v); }
+  const lot = up.length > 400 ? up : anyUp; lot.sort((x, y) => x - y); const vein = Math.max(0, Math.min(45, (lot[Math.floor(lot.length * 0.99)] ?? 0) * 1.25 - 3)); cleanHair.vein = vein;
   const seen = new Float32Array(n), map = make(w, h), hm = make(w, h), hd = ctx(hm).createImageData(w, h), wm = make(w, h), bd = ctx(map).createImageData(w, h), wd = ctx(wm).createImageData(w, h);
   // Chỗ ảnh gốc lộ phông cũ. Sát mép người thì chỉ cần sáng gần bằng phông cũ, còn trong khối tóc phải đúng màu phông cũ:
   // lọn tóc nâu bắt sáng trước phông gỗ, phông vàng cũng sáng nhưng là tóc thật, không được thay
@@ -394,9 +527,9 @@ async function cleanHair(c, orig) {
     const t = Math.min(512, y1 - y), part = (m) => { const z = make(W, t); ctx(z).drawImage(m, 0, -y, W, H); return ctx(z).getImageData(0, 0, W, t).data; };
     const im = g.getImageData(0, y, W, t), d = im.data, P = part(map), Q = part(wm), S = part(hm);
     for (let i = 0; i < d.length; i += 4) if (Q[i] > 4) {
-      const L = lumOf(d[i], d[i + 1], d[i + 2]), M = lumOf(P[i], P[i + 1], P[i + 2]); if (L <= M) continue;
+      const L = lumOf(d[i], d[i + 1], d[i + 2]), M = lumOf(P[i], P[i + 1], P[i + 2]); const free = vein * (1 - sat((Q[i + 2] / 255 - 0.35) / 0.4)); if (L <= M + free) continue;
       // Ấm hơn hẳn phông cũ là da hoặc tóc nâu bắt sáng, chừa ra
-      const a = (Q[i] / 255) * sat((L - M) / (6 + M * 0.15)) * (1 - sat((warm(d[i], d[i + 1], d[i + 2]) - Q[i + 1] / 255 + 0.5 - 0.12) / 0.24)); if (a < 0.01) continue; done++;
+      const a = (Q[i] / 255) * sat((L - M - free) / (6 + M * 0.15)) * (1 - sat((warm(d[i], d[i + 1], d[i + 2]) - Q[i + 1] / 255 + 0.5 - 0.12) / 0.24)); if (a < 0.01) continue; done++;
       // Sợi tơ sáng nằm ngoài khối tóc thì đổi về màu tóc cho mềm, kẽ hở trong tóc thì trả về màu phông
       const f = 0.42 * sat((L - M - 8) / 45) * (1 - sat(Q[i + 2] / 255 * 1.3 - 0.3));
       for (let q = 0; q < 3; q++) d[i + q] += a * (P[i + q] + f * (S[i + q] - P[i + q]) - d[i + q]);

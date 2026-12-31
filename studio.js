@@ -24,8 +24,29 @@ function limit(im, n, up = false) {
   let k = n / Math.max(im.width, im.height);
   return !up && k >= 1 ? im : scalePic(im, im.width * k, im.height * k);
 }
+// Ảnh kín (không có chỗ trong suốt) lưu JPEG mức cao nhất: mắt không phân biệt được, nhẹ hơn PNG vài lần. Có chỗ trong suốt thì vẫn PNG
+function isSolid(c) {
+  let s = scalePic(c, Math.min(400, c.width), Math.min(400, c.height)),
+    d = ctx(s).getImageData(0, 0, s.width, s.height).data;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 255) return false;
+  return true;
+}
+const packPic = (c) => (isSolid(c) ? c.toDataURL("image/jpeg", 1) : c.toDataURL());
+// Như trên nhưng nén ở luồng phụ, giao diện không bị khựng
+async function packLater(c) {
+  let b = await new Promise((r) => (isSolid(c) ? c.toBlob(r, "image/jpeg", 1) : c.toBlob(r)));
+  if (!b) throw Error("Không đủ bộ nhớ cho ảnh");
+  return new Promise((ok, no) => {
+    let f = new FileReader();
+    f.onload = () => ok(f.result);
+    f.onerror = () => no(Error("Không đủ bộ nhớ cho ảnh"));
+    f.readAsDataURL(b);
+  });
+}
+// Ảnh nhỏ của một lớp, dùng chung kho nhớ trong app.js
+const thumbInto = (im, l) => thumbOn(im, l.src);
 function result(p, title, c) {
-  let src = c.toDataURL();
+  let src = packPic(c);
   if (src.length < 10) throw Error("Không đủ bộ nhớ cho ảnh");
   layer(p, title, src);
 }
@@ -219,7 +240,7 @@ function renderList() {
         i === index,
       ),
       im = new Image();
-    thumbOn(im, topLayer(p).src);
+    thumbInto(im, topLayer(p));
     b.classList.toggle("chosen", selection.has(p));
     b.title = p.name + (p.layers.length > 1 ? " • " + (p.layers.length - 1) + " lớp kết quả" : " • Chưa chỉnh") + " • Ctrl hoặc Shift để chọn nhiều";
     b.append(im);
@@ -289,7 +310,7 @@ function mergeLayers() {
     return msg("Cần ít nhất hai lớp đang hiện, tính đến lớp đang xem");
   run(async () => {
     let c = await full(p),
-      src = c.toDataURL();
+      src = packPic(c);
     if (src.length < 10) throw Error("Không đủ bộ nhớ cho ảnh");
     remember(p);
     let hidden = part.filter((l) => l.hidden);

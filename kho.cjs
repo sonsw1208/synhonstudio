@@ -37,7 +37,7 @@ async function download(id) {
 }
 // SeedVR2 cần tệp VAE nằm cùng thư mục: nối cứng sang tệp có sẵn để khỏi tốn thêm chỗ
 function vae(src) { const f = path.join(dir, "ema_vae_fp16.safetensors"); if (sizeOf(f) !== sizeOf(src)) { fs.rmSync(f, { force: true }); try { fs.linkSync(src, f); } catch { fs.copyFileSync(src, f); } } return dir; }
-module.exports = { MODELS, dir, file, has, vae, async route(req, route, send) {
+module.exports = { busy: () => Object.values(jobs).some((j) => ["tai", "kiem"].includes(j.state)), MODELS, dir, file, has, vae, async route(req, route, send) {
   const [, act, id] = route.split("/");
   if (!act && req.method === "GET") return send(200, JSON.stringify(Object.fromEntries(Object.keys(MODELS).map((k) => { const j = jobs[k]; return [k, { has: has(k), size: j?.size || MODELS[k].size, got: j?.got || sizeOf(file(k) + ".part"), state: has(k) ? "co" : j?.state || "", error: j?.error }]; }))));
   if (req.method !== "POST" || !Object.hasOwn(MODELS, id || "")) return send(400);

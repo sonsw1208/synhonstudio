@@ -15,16 +15,21 @@ NĂM MỤC SỬA MỘT LẦN (trong Sửa)
 Ánh sáng, Màu sắc, Da người, Trang phục, Bối cảnh. Tự ghi hoặc bấm gợi ý. Mục bỏ trống thì AI được dặn giữ như ảnh gốc.
 Điền bao nhiêu mục cũng gộp thành một lần gửi AI cho mỗi ảnh. Ý khác thì ghi ở ô Yêu cầu khác.
 Giữ nguyên nét ảnh gốc (đang bật sẵn): chỉ điền Ánh sáng, Màu sắc, Da người thì app chỉ lấy độ sáng và tông màu từ AI, da làm trên máy, nên hoa, đồ vật, áo, mặt không bị vẽ lại. Chỉ điền Trang phục thì chỉ thay phần áo váy.
+Sửa từng món đồ (trong mục Trang phục): bấm món cần sửa như Váy, Cổ áo, Giày, Trang sức, rồi chọn Đổi màu, Đổi kiểu, Đổi chất vải, Đổi họa tiết, Dài ngắn, Thêm, Bỏ hoặc Theo bộ đồ. Tối đa 8 dòng, gửi chung một lần. App chỉ ghép phần đồ đã đổi, mặt, tóc, tay và phông lấy từ ảnh gốc.
+Thay bằng bộ đồ khác: bấm Tách đồ từ ảnh tải lên và chọn ảnh có người mặc bộ bạn thích, AI tách bộ đồ ra nền trắng (một lượt vẽ) rồi lưu vào tủ đồ, dùng lại bao nhiêu lần cũng được. Chỉ muốn lấy một món thì thêm món đó và chọn Theo bộ đồ. Tủ đồ giữ tối đa 60 bộ và bày cả đồ đã tách trong Phong cách. Bộ đồ chiếm một trong 3 chỗ ảnh mẫu.
+Sửa bộ đồ bằng lời: mỗi bộ đồ đã lưu có nút bút chì xanh, ở cả Trang phục lẫn hàng Kèm bộ đồ. Bấm vào, gõ yêu cầu như Thêm cái đồng hồ dây da nâu, Bỏ túi xách, Đổi quần sang màu đỏ (một lượt vẽ). Mỗi lần sửa lưu thành một bộ mới và được chọn luôn, bộ cũ vẫn còn. Món không nhắc tới giữ nguyên; nếu AI bày lại cả tấm thì app báo để bạn xem kỹ.
+Ảnh lúc mặc: AI nhìn ảnh này để biết bộ đồ bó hay rộng, cạp cao hay thấp, gấu dừng ở đâu. Bộ tách từ nay tự kèm ảnh bạn tải lên. Bộ tách trước đây thì bấm bút chì trên bộ đồ, chọn Gắn ảnh lúc mặc rồi đưa lại ảnh cũ (không tốn lượt vẽ).
 Điền Bối cảnh, makeup, tóc hoặc Yêu cầu khác thì AI phải vẽ lại cả ảnh, cần xem kỹ đồ vật nhỏ.
 
 ẢNH MẪU CHỈ ĐỂ HỌC PHONG CÁCH
 App xóa người mẫu khỏi ảnh mẫu trước khi gửi, nên AI chỉ thấy phông, ánh sáng, màu. Khi bật đổi trang phục thì chỉ xóa đầu và tóc để còn thấy bộ đồ.
 Ảnh ra sai người, sai góc đầu hoặc sai kiểu tóc thì app tự vẽ lại một lần. Vẫn sai thì giữ người thật của ảnh gốc, chỉ lấy phông mới và ghi chú lại.
+Tóc: chỗ AI vẽ trùng ảnh gốc thì app đặt lại đúng tóc thật của ảnh gốc, đủ sợi, lọn, độ bóng và độ phồng, chỉ đổi ánh sáng theo cảnh mới. Chỗ AI vẽ lọn khác đi hoặc sát viền tóc thì vẫn là tóc AI vẽ.
 Muốn AI tạo dáng theo mẫu thì bật Chỉnh dáng.
 
 GIỮ ĐÚNG KHUNG HÌNH
 AI kéo máy lại gần thì app tự vẽ lại một lần với viền đệm quanh ảnh rồi cắt về đúng khung gốc. Ảnh sau trong cùng công cụ dùng luôn cách này nên không tốn thêm lượt.
-Vẫn sai thì app lấy phần viền từ ảnh gốc và ghi chú để bạn xem lại chỗ nối.
+Vẫn sai thì app lấy phần viền từ ảnh gốc và ghi chú để bạn xem lại chỗ nối. Nếu đồ của ảnh gốc sẽ lộ ở mép thì app kéo dài đồ và chân do AI vẽ ra tới mép, cỡ cảnh vẫn giữ đúng ảnh gốc, không phóng ảnh.
 
 KHOANH TRÊN ẢNH (nút vàng trong Sửa, hoặc phím B)
 Kéo chuột khoanh quanh chỗ cần thêm hoặc sửa, ghi yêu cầu, ví dụ Thêm nón lá. Khoanh được tối đa 8 chỗ, mỗi chỗ một yêu cầu, vẫn chỉ tốn một lượt vẽ cho mỗi ảnh.
@@ -44,8 +49,15 @@ Thêm: bấm Thêm phong cách, chọn ảnh, kéo ảnh vào hoặc Ctrl V. Đ�
 Mục: bấm Thêm mục để tạo Ảnh cưới, Kỷ yếu, Áo dài... Chọn một mục thì hiện nút đổi tên và xóa. Phong cách thêm khi đang mở mục nào thì vào mục đó, chuyển mục bằng nút sửa.
 Sửa, nhân bản, xóa: các nút tròn cạnh tên phong cách. Xóa nhầm thì bấm Hoàn tác, chỉ giữ được mẫu xóa gần nhất và mất khi tắt app.
 Dùng phong cách này: app viết sẵn yêu cầu. Bộ đồ chọn riêng ở hàng Kèm bộ đồ, dùng cùng phong cách: Giữ đồ khách, Đồ tách, hoặc bộ bạn tải lên (chưa tách thì có ô Đồ của mẫu). Chọn xong phong cách vẫn đổi được bộ đồ ngay ở cột phải.
-Tách đồ từ ảnh mẫu: AI tách quần áo, phụ kiện của người mẫu ra ảnh nền trắng, tốn một lượt vẽ, làm một lần rồi lưu mãi trong phong cách đó. AI trả nhầm ảnh người mẫu thì app tự tách lại một lần (thêm một lượt vẽ), vẫn sai thì báo và không lưu. Tách đồ cả mục thì làm cho mọi mẫu chưa có trong mục đang xem, bấm lại để dừng. Tải bộ đồ lên để dùng đồ của bạn, mỗi phong cách giữ tối đa 12 bộ.
+Tách đồ từ ảnh mẫu: AI tách quần áo, phụ kiện của người mẫu ra ảnh nền trắng, tốn một lượt vẽ, làm một lần rồi lưu mãi trong phong cách đó. AI trả nhầm ảnh người mẫu thì app tự tách lại một lần (thêm một lượt vẽ), vẫn sai thì báo và không lưu. Tách đồ cả mục thì làm cho mọi mẫu chưa có trong mục đang xem, bấm lại để dừng. Tách đồ từ ảnh tải lên thì làm y vậy với ảnh của bạn. Tải bộ đồ lên để dùng đồ của bạn, mỗi phong cách giữ tối đa 12 bộ.
+Tắt phong cách: bấm Tắt trên thẻ Phong cách khi bạn đã có bộ đồ hoặc phông riêng. App không gửi ảnh mẫu và mô tả của mẫu nữa, chỉ dùng bộ đồ và tấm phông đang chọn, ánh sáng hòa giữa ảnh gốc và phông. Chỉ chọn đồ mà không chọn phông thì giữ phông ảnh gốc. Bộ tách từ ảnh mẫu vẫn kèm ảnh người mẫu mặc nó (đã bỏ đầu) để AI biết độ bó, rộng. Cần đang chọn một bộ đồ hoặc một tấm phông mới tắt được. Bấm Bật để dùng lại.
+Phông của bộ ảnh: AI vẽ theo mẫu (mỗi ảnh có thể khác nhau), hoặc chọn một tấm phông đã tách, đã tải lên để cả bộ dùng chung. Tách phông từ ảnh mẫu chỉ xóa người, đồ cầm tay và bóng của người: AI vẽ bù đúng chỗ người đứng, phần phông còn lại là điểm ảnh thật của ảnh mẫu, đúng cỡ ảnh mẫu. Tốn một lượt vẽ, làm một lần rồi lưu mãi. AI còn để sót người thì app tự tách lại một lần (thêm một lượt vẽ). Tách phông cả mục làm cho mọi mẫu chưa có. Tải phông lên thì miễn phí, trừ khi ảnh có người và bạn chọn nhờ AI xóa. Mỗi phong cách giữ tối đa 12 tấm.
+Dựng phông 4000×6000: AI vẽ lại tấm phông đang chọn cho nét, app kéo màu và mảng loang về đúng tấm cũ rồi phóng đủ 4000 × 6000 (dọc). Chưa có phông thì app tách trước, tốn thêm một lượt vẽ. AI lỡ vẽ thêm người thì app tự vẽ lại một lần. Tấm cũ vẫn giữ. Phông ngang được lấy phần giữa, đúng phần thấy sau lưng người ở ảnh dọc; ảnh ngang thì nên dùng tấm tách gốc. Lưu phông ra máy để lấy tấm đang chọn thành file JPG.
+Phông giống hệt nhau ở mọi ảnh: app dán đúng tấm phông đó sau lưng người. Ảnh thấy cả chân hoặc chỗ ngồi mà AI bày đồ vật lệch so với tấm phông thì app giữ phông AI vẽ theo và ghi chú lại, để người không bị hụt chân. Tắt ô này thì AI chỉ nhìn tấm phông để vẽ theo. App không để bóng người đổ lên phông và không làm mờ vân của tấm phông.
 Chỉ áp màu của mẫu: không cần AI, miễn phí, có thanh kéo mức phối.
+
+CẬP NHẬT KHÔNG CẦN THOÁT APP
+Khi app có bản sửa mới, nút Cập nhật hiện ở góc trên. Bấm là app tự lưu, nạp bản mới rồi mở lại dự án, phong cách và yêu cầu đang làm dở. Đang có ảnh chạy thì chờ xong mới bấm được.
 
 TRÊN MÁY (kéo xuống trong Sửa, miễn phí)
 Retouch da, bấm chọn vật, tìm theo tên, tách nền, thay nền, dọn phông, phóng nét, trả lại nét gốc, cân sáng, kho model.

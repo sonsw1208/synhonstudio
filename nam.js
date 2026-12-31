@@ -9,19 +9,21 @@ const FIVE = [
   ["canh", "Bối cảnh", "mountain", "BỐI CẢNH", "bối cảnh, phông, đạo cụ và vị trí mọi vật", ["Dọn rác, vật thừa", "Xóa người phía sau", "Phông xám trơn", "Phông kem trơn", "Trời xanh trong", "Thêm hoa tươi"]],
 ];
 const five = Object.fromEntries(FIVE.map(([k]) => [k, ""])); let fiveOpen = "";
-const fiveOn = () => FIVE.filter(([k]) => five[k].trim());
+// Mục Trang phục gồm cả chữ tự ghi lẫn các dòng sửa từng món, bộ đồ đã chọn (suado.js)
+const fiveOf = (k) => [five[k].trim(), k === "do" && typeof fitText === "function" ? fitText() : ""].filter(Boolean).join("\n");
+const fiveOn = () => FIVE.filter(([k]) => fiveOf(k));
 function fiveText(other) {
   const on = fiveOn(); if (!on.length) return other;
-  const off = FIVE.filter(([k]) => !five[k].trim());
-  return ["Làm tất cả các mục sau trong cùng một lần chỉnh, hòa hợp với nhau:", ...on.map(([k, , , t], i) => i + 1 + ". " + t + ": " + five[k].trim()), other && "YÊU CẦU KHÁC: " + other,
+  const off = FIVE.filter(([k]) => !fiveOf(k));
+  return ["Làm tất cả các mục sau trong cùng một lần chỉnh, hòa hợp với nhau:", ...on.map(([k, , , t], i) => i + 1 + ". " + t + ": " + fiveOf(k)), other && "YÊU CẦU KHÁC: " + other,
     five.da.trim() && "Khi sửa da: giữ đúng nhận dạng, còn lỗ chân lông và vân da thật, không bệt như nhựa.",
     off.length && "KHÔNG yêu cầu sửa, giữ như ảnh gốc" + (other ? " trừ khi yêu cầu khác nhắc tới" : "") + ": " + off.map((x) => x[4]).join("; ") + "."].filter(Boolean).join("\n");
 }
 // Chỉ sửa sáng, màu, da: lấy ánh sáng từ AI, điểm ảnh vẫn là của ảnh gốc nên không mất đồ vật, không giả
 let fiveKeep = true, fiveExtra = false; const REDRAW = /makeup|make up|trang điểm|tóc|son môi|lông mày|mi giả|xăm/i;
-const fivePure = () => fiveKeep && !fiveExtra && !refs.length && !+frameRatio && !(typeof loopsUse === "function" && loopsUse(current()).length);
-const fiveNet = () => fivePure() && (five.sang + five.mau + five.da).trim() !== "" && !five.do.trim() && !five.canh.trim() && !REDRAW.test(five.da);
-const fiveDress = () => fivePure() && !!five.do.trim() && !(five.sang + five.mau + five.da + five.canh).trim();
+const fivePure = () => fiveKeep && !fiveExtra && !refs.some((f) => typeof fitOwn === "undefined" || !fitOwn.has(f)) && !+frameRatio && !(typeof loopsUse === "function" && loopsUse(current()).length);
+const fiveNet = () => fivePure() && (five.sang + five.mau + five.da).trim() !== "" && !fiveOf("do") && !five.canh.trim() && !REDRAW.test(five.da);
+const fiveDress = () => fivePure() && !!fiveOf("do") && !(five.sang + five.mau + five.da + five.canh).trim();
 // Mục Da người được làm bằng bộ kéo da, tự chọn mức theo chữ đã ghi
 function skinFrom(t) {
   if (!t.trim()) return null; const o = { ...newSkin(), min: 40, mun: 60, deu: 45, bong: 35, trang: 10, quang: 30 }; const has = (r) => r.test(t);
@@ -34,15 +36,15 @@ function fiveNote() {
 function fiveBox() {
   const box = document.createElement("div"); box.className = "five stay";
   const rows = FIVE.map(([k, name, icon, , , ideas]) => {
-    const d = document.createElement("section"), h = document.createElement("div"), t = document.createElement("textarea"), x = btn("", () => { t.value = ""; put(); t.focus(); });
+    const d = document.createElement("section"), h = document.createElement("div"), t = document.createElement("textarea"), x = btn("", () => { t.value = ""; if (k === "do" && typeof fitClear === "function") { fitClear(); fitDraw(); } put(); t.focus(); });
     h.className = "fh"; h.innerHTML = ic(icon) + "<b></b>"; h.children[1].textContent = name; x.innerHTML = ic("x"); x.className = "fx"; x.title = "Bỏ mục này"; x.setAttribute("aria-label", "Bỏ mục " + name);
     if (k === "da") { const s = btn(skinCount(current()?.retouch) ? "Kéo tay · " + skinCount(current().retouch) : "Kéo tay", () => openPage("da")); s.className = "fk"; s.title = "Retouch da bằng thanh kéo, miễn phí"; h.append(s); }
     h.append(x); t.rows = 1; t.value = five[k]; t.placeholder = "Để trống nếu không sửa"; t.setAttribute("aria-label", name); t.dataset.k = k;
     const c = chipsRow(...ideas.map((n) => btn(n, () => { const a = t.value.split(/[;\n]/).map((v) => v.trim()).filter(Boolean), i = a.indexOf(n); i < 0 ? a.push(n) : a.splice(i, 1); t.value = a.join("; "); put(); })));
-    const put = () => { five[k] = t.value; t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; d.classList.toggle("on", !!t.value.trim()); fiveNote(); const a = t.value.split(/[;\n]/).map((v) => v.trim()); for (const b of c.children) { const on = a.includes(b.textContent); b.classList.toggle("active", on); b.setAttribute("aria-pressed", on); } };
+    const put = () => { five[k] = t.value; t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; d.classList.toggle("on", !!fiveOf(k)); fiveNote(); const a = t.value.split(/[;\n]/).map((v) => v.trim()); for (const b of c.children) { const on = a.includes(b.textContent); b.classList.toggle("active", on); b.setAttribute("aria-pressed", on); } };
     t.oninput = put; d.onclick = (e) => { if (fiveOpen === k) return; fiveOpen = k; rows.forEach((r) => r.classList.toggle("open", r === d)); if (!e.target.closest("button")) t.focus(); };
     t.onfocus = () => { if (fiveOpen !== k) { fiveOpen = k; rows.forEach((r) => r.classList.toggle("open", r === d)); } };
-    d.classList.toggle("open", fiveOpen === k); d.append(h, t, c); requestAnimationFrame(put); return d;
+    d.classList.toggle("open", fiveOpen === k); d.append(h, t, c); if (k === "do" && typeof fitBox === "function") d.append(fitBox(() => { d.classList.toggle("on", !!fiveOf(k)); fiveNote(); })); requestAnimationFrame(put); return d;
   });
   const k = tick("Giữ nguyên nét ảnh gốc", fiveKeep, (v) => { fiveKeep = v; savePrefs(); fiveNote(); }, "Không lấy điểm ảnh do AI vẽ lại khi không cần"), n = document.createElement("small"); n.id = "fiveNote"; k.classList.add("fkeep");
   box.append(...rows, k, n); requestAnimationFrame(fiveNote); return box;

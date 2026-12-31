@@ -26,7 +26,8 @@ window.show = function (i) {
   return showOld(i);
 };
 // ---- Tự lưu: mỗi lớp là một tệp, chỉ ghi phần mới ----
-const session = crypto.randomUUID(), sent = new Set();
+// Vừa cập nhật tại chỗ thì lưu tiếp vào đúng bản tự lưu cũ
+const session = sessionStorage.synhonPhien || crypto.randomUUID(), sent = new Set();
 let saveTimer, saving = false;
 function autosaveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(autosave, 6000); }
 async function autosave() {
