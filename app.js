@@ -107,6 +107,95 @@ function btn(label, fn, active = false) {
   if (active) b.className = "active";
   return b;
 }
+// Bản xem của từng lớp: giải mã ở luồng nền, thu về 2200 px, nhớ vài ảnh gần nhất. Ảnh nhỏ thì nhớ hết
+const VIEW = 2200, views = new Map(), viewing = new Map(), thumbs = new Map();
+let seenPhotos, seenCount = 0;
+// Bỏ các bản đã nhớ của ảnh không còn trong dự án
+function dropViews() {
+  if (seenPhotos === photos && photos.length >= seenCount) return void (seenCount = photos.length);
+  seenPhotos = photos;
+  seenCount = photos.length;
+  const live = new Set(photos.flatMap((p) => p.layers.map((l) => l.src)));
+  for (const m of [views, thumbs]) for (const k of m.keys()) if (!live.has(k)) m.delete(k);
+}
+async function viewMake(src) {
+  let w, h, c;
+  try {
+    const u = Uint8Array.fromBase64(src.slice(src.indexOf(",") + 1)),
+      blob = new Blob([u], { type: src.slice(5, src.indexOf(";")) }),
+      url = URL.createObjectURL(blob),
+      im = new Image();
+    try {
+      await new Promise((ok, no) => ((im.onload = ok), (im.onerror = no), (im.src = url)));
+      [w, h] = [im.naturalWidth, im.naturalHeight];
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    const s = Math.min(1, VIEW / Math.max(w, h)),
+      b = await createImageBitmap(blob, { resizeWidth: Math.max(1, Math.round(w * s)), resizeHeight: Math.max(1, Math.round(h * s)), resizeQuality: "high" });
+    c = make(b.width, b.height);
+    ctx(c).drawImage(b, 0, 0);
+    b.close();
+  } catch {
+    const im = await decode(src);
+    [w, h] = [im.width, im.height];
+    c = scalePic(im, w * Math.min(1, VIEW / Math.max(w, h)), h * Math.min(1, VIEW / Math.max(w, h)));
+  }
+  thumbs.set(src, scalePic(c, (c.width * 180) / Math.min(c.width, c.height), (c.height * 180) / Math.min(c.width, c.height)).toDataURL("image/jpeg", 0.82));
+  return { w, h, pic: c };
+}
+async function viewOf(src, keep = true) {
+  let v = views.get(src);
+  if (v) {
+    views.delete(src);
+    views.set(src, v);
+    return v;
+  }
+  if (!viewing.has(src)) viewing.set(src, viewMake(src).finally(() => viewing.delete(src)));
+  v = await viewing.get(src);
+  if (keep || views.size < 12) {
+    views.set(src, v);
+    while (views.size > 14) views.delete(views.keys().next().value);
+  }
+  return v;
+}
+// Ảnh nhỏ ở hàng dưới: chỉ làm khi nhìn thấy, lần lượt từng ảnh
+const thumbWait = [];
+let thumbBusy = false;
+const thumbEye = new IntersectionObserver(
+  (list) => {
+    for (const e of list) if (e.isIntersecting) { thumbEye.unobserve(e.target); thumbWait.push(e.target); }
+    thumbRun();
+  },
+  { rootMargin: "0px 300px" },
+);
+async function thumbRun() {
+  if (thumbBusy) return;
+  thumbBusy = true;
+  for (let im; (im = thumbWait.shift()); ) {
+    if (!im.isConnected) continue;
+    const src = im.full;
+    try {
+      if (!thumbs.has(src)) await viewOf(src, false);
+      im.src = thumbs.get(src);
+    } catch { im.src = src; }
+  }
+  thumbBusy = false;
+}
+function thumbOn(im, src) {
+  if (thumbs.has(src)) return void (im.src = thumbs.get(src));
+  im.full = src;
+  thumbEye.observe(im);
+}
+// Lúc rảnh thì chuẩn bị sẵn ảnh kế bên để bấm sang là hiện ngay
+let nearTimer;
+function readyNear() {
+  clearTimeout(nearTimer);
+  nearTimer = setTimeout(async () => {
+    const at = index;
+    for (const p of [photos[at + 1], photos[at - 1]]) if (p && at === index && !busy) for (const src of new Set([topLayer(p).src, p.layers[0].src])) await viewOf(src).catch(() => {});
+  }, 500);
+}
 async function show(i) {
   leavePair();
   let seq = ++revision;
@@ -125,20 +214,26 @@ async function show(i) {
     meta.textContent = "Ảnh gốc luôn được giữ lại";
     return;
   }
-  let [a, b] = await Promise.all([flatten(p), decode(p.layers[0].src)]);
+  const l = topLayer(p),
+    plain = !l.hidden && !(l.alpha < 1) && !l.partial;
+  let [a, b] = await Promise.all([
+    plain ? viewOf(l.src) : flatten(p).then((c) => ({ w: c.width, h: c.height, pic: c })),
+    viewOf(p.layers[0].src),
+  ]);
   if (seq !== revision) return;
-  actualWidth = a.width;
-  let s = Math.min(1, 2200 / Math.max(a.width, a.height));
+  actualWidth = a.w;
+  let s = Math.min(1, VIEW / Math.max(a.w, a.h));
   for (let c of [out, original, mask, base]) {
-    c.width = Math.max(1, Math.round(a.width * s));
-    c.height = Math.max(1, Math.round(a.height * s));
+    c.width = Math.max(1, Math.round(a.w * s));
+    c.height = Math.max(1, Math.round(a.h * s));
   }
-  ctx(base).drawImage(a, 0, 0, out.width, out.height);
-  drawFit(ctx(original), b, out.width, out.height);
+  ctx(base).drawImage(a.pic, 0, 0, out.width, out.height);
+  drawFit(ctx(original), b.pic, out.width, out.height);
   meta.textContent =
-    a.width + " × " + a.height + " px   •   " + topLayer(p).title;
+    a.w + " × " + a.h + " px   •   " + topLayer(p).title;
   paint();
   size();
+  readyNear();
 }
 const base = canvas();
 // Thu phóng: level là mức thật (1 = 100%, một điểm ảnh ra một điểm màn hình), 0 là vừa khung. look là điểm đang ở giữa khung

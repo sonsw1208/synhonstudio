@@ -187,8 +187,9 @@ function warpTo(pic, K, fh) {
     const x = i * step, y = j * step; let s = 0, qx = 0, qy = 0, px = 0, py = 0; const w = K.map(([q, , g]) => g / ((q[0] - x) ** 2 + (q[1] - y) ** 2 + eps) ** 1.25);
     K.forEach(([q, p], n) => { s += w[n]; qx += w[n] * q[0]; qy += w[n] * q[1]; px += w[n] * p[0]; py += w[n] * p[1]; }); qx /= s; qy /= s; px /= s; py /= s;
     let a = 0, b = 0, u = 0; K.forEach(([q, p], n) => { const X = q[0] - qx, Y = q[1] - qy, U = p[0] - px, V = p[1] - py; a += w[n] * (X * U + Y * V); b += w[n] * (X * V - Y * U); u += w[n] * (X * X + Y * Y); });
-    const X = x - qx, Y = y - qy, d = Math.max(0, Math.min(1, Math.min(x, y, W - x, H - y) / edge)), k = d * d * (3 - 2 * d);
-    dx[j * gw + i] = k * ((a * X - b * Y) / u + px - x); dy[j * gw + i] = k * ((b * X + a * Y) / u + py - y);
+    const X = x - qx, Y = y - qy, ease = (v) => { const d = Math.max(0, Math.min(1, v / edge)); return d * d * (3 - 2 * d); }, kx = ease(Math.min(x, y, W - x)), k = ease(Math.min(x, y, W - x, H - y));
+    // Mép dưới vẫn cho dịch ngang theo thân, ghim cứng thì chân bị kéo xiên như đang gập gối
+    dx[j * gw + i] = kx * ((a * X - b * Y) / u + px - x); dy[j * gw + i] = k * ((b * X + a * Y) / u + py - y);
   }
   const S = pixels(pic), z = make(W, H), im = ctx(z).createImageData(W, H), D = im.data;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -226,7 +227,49 @@ function growEdges(im, W, H, x, y, w, h, rim) {
   m.globalCompositeOperation = "source-in"; m.drawImage(soft, 0, 0); g.drawImage(M, 0, 0); return z;
 }
 // Bỏ dải mờ còn sót ở mép trên, dưới của ảnh cũ: vạch thẳng chạy suốt bề ngang, phía ngoài vạch mờ hẳn so với phía trong
+// Đáy ảnh còn dải viền đệm mờ: ở đó viền chân, tà váy cũng nhòe, ảnh lành thì viền này luôn sắc. Trả về hàng bắt đầu nhòe, không có thì 0
+function footBlur(c, soft) {
+  const w = 600, h = Math.round((600 * c.height) / c.width), d = pixels(stretch(c, w, h)), g = new Float32Array(h), span = new Float32Array(h);
+  for (let y = Math.floor(h * 0.7); y < h; y++) { const L = new Float32Array(w); for (let x = 0; x < w; x++) { const i = 4 * (y * w + x); L[x] = lumOf(d[i], d[i + 1], d[i + 2]); } let a = 255, b = 0; for (let x = 4; x < w - 4; x++) { g[y] = Math.max(g[y], Math.abs(L[x + 2] - L[x - 2])); a = Math.min(a, L[x]); b = Math.max(b, L[x]); } span[y] = b - a; }
+  let top = h; while (top > h * 0.72 && g[top - 1] < 16) top--; if (h - top < h * 0.015 || top <= h * 0.72) {
+    // Mức nhẹ, chỉ hỏi với ảnh AI vừa vẽ: viền chân nhạt dần rồi tan vào phông ở sát đáy
+    if (!soft) return 0; const n = Math.max(3, Math.round(h * 0.0135)), mid = (i) => { const r = Array.from(g.slice(h - n * (i + 1), h - n * i)).sort((a, b) => a - b); return r[n >> 1]; }, v = [0, 1, 2, 3, 4, 5].map(mid), hi = Math.max(v[3], v[4], v[5]);
+    if (!(v[0] < 55 && hi > 70 && v[0] < hi * 0.6 && v[1] < hi * 0.8 && v[0] <= v[1] && v[1] <= v[2] + 4)) return 0;
+    let y = h - 1; while (y > h * 0.9 && g[y] < hi * 0.85) y--; return Math.floor(((y - h * 0.004) * c.height) / h);
+  }
+  let up = 0, sp = 0; for (let y = top - 1; y > top - 1 - h * 0.012; y--) up = Math.max(up, g[y]); for (let y = top; y < h; y++) sp += span[y] / (h - top);
+  return up > 28 && sp > 24 ? Math.floor(((top - h * 0.004) * c.height) / h) : 0;
+}
+const FOOTASK = "Đây là phần dưới của một ảnh chụp studio, mép dưới ảnh cắt ngang người. Ở sát đáy có một dải chỉ được kéo nối tạm nên chân, vải và phông chưa thật. Vẽ lại riêng dải đáy đó cho nét như ảnh chụp: chân, đùi hoặc vải đang có đi tiếp liền mạch xuống đúng mép dưới ảnh, da và phông liền màu với phần trên. Không để mờ, không làm nhạt dần, không vẽ thêm bàn chân, giày hay món đồ mới. Toàn bộ phần phía trên giữ y nguyên từng chi tiết, đúng vị trí, đúng cỡ, không phóng to, không dời.";
+// Vẽ lại dải đáy nhòe. Kéo nối trước, AI vẽ khớp thì lấy bản AI
+async function mendFoot(pic, o, signal) {
+  const W = pic.width, H = pic.height, hard = footBlur(pic), y0 = hard || (o.soft ? footBlur(pic, true) : 0); if (!y0) return 0; const was = hard ? null : make(W, H - y0), miss = () => { if (!was) return 1; ctx(pic).drawImage(was, 0, y0); return 0; }; if (was) ctx(was).drawImage(pic, 0, -y0);
+  const n = Math.max(2, Math.round(H * 0.004)), row = make(W, n), g = ctx(pic); ctx(row).drawImage(pic, 0, y0 - n, W, n, 0, 0, W, n);
+  const from = stretch(row, W, 1); g.imageSmoothingQuality = "high"; g.drawImage(from, 0, 0, W, 1, 0, y0, W, H - y0);
+  if (signal?.aborted || o.noMend) return miss();
+  const S = Math.min(W, H), X = Math.round((W - S) / 2), Y = H - S, one = make(S, S); ctx(one).drawImage(pic, -X, -Y);
+  const got = asCanvas(await paintAI(one, { model: o.model, grade: o.grade, res: 2048, prompt: FOOTASK, samples: [], rules: "", free: true, raw: true }, signal));
+  // Căn phần trên của ô AI trả về với ảnh đang có, lệch nhiều thì bỏ
+  const q = 128, lum = (c) => { const d = pixels(c), a = new Float32Array(q * q); for (let i = 0; i < q * q; i++) a[i] = lumOf(d[4 * i], d[4 * i + 1], d[4 * i + 2]); return a; }, A = lum(stretch(one, q, q)), B = lum(stretch(got, q, q)), end = Math.floor(((y0 - Y) / S) * q) - 2; let best = { e: 1e9 };
+  for (const z of [0.95, 0.97, 0.985, 1, 1.015, 1.03, 1.05]) for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) { let e = 0, c = 0; for (let y = 8; y < end; y += 2) for (let x = 8; x < q - 8; x += 2) { const u = Math.round((x - 64 - dx) / z + 64), v = Math.round((y - 64 - dy) / z + 64); if (u < 0 || v < 0 || u >= q || v >= q) continue; e += Math.abs(A[y * q + x] - B[v * q + u]); c++; } if (c > 300 && e / c < best.e) best = { e: e / c, z, dx, dy }; }
+  if (best.e > 14) return miss();
+  // Căn kỹ lại ngay trên chỗ nối: gấu váy, viền chân phải trùng, không trùng thì bỏ
+  const s = S / q, r = 512, rk = r / S, r1 = Math.max(12, Math.floor((y0 - Y) * rk)), r0 = Math.max(10, r1 - Math.round(H * 0.07 * rk)), put = (g, z, k) => { g.imageSmoothingQuality = "high"; g.drawImage(got, (64 + best.dx - 64 * z) * s * k, (64 + best.dy - 64 * z) * s * k, S * z * k, S * z * k); }, gray = (c) => { const d = pixels(c), a = new Float32Array(r * r); for (let i = 0; i < r * r; i++) a[i] = lumOf(d[4 * i], d[4 * i + 1], d[4 * i + 2]); return a; }, P = gray(stretch(one, r, r));
+  let fit = { e: 1e9 }; for (const dz of [-0.012, -0.006, 0, 0.006, 0.012]) { const v = make(r, r); put(ctx(v), best.z + dz, rk); const Q = gray(v); for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) { let e = 0, m = 0, n = 0; for (let y = r0; y < r1; y += 2) for (let x = 12; x < r - 12; x += 3) { if (y - dy >= r) continue; const w = P[y * r + x] - Q[(y - dy) * r + x - dx]; m += w; n++; e += w * w; } if (!n) continue; e = Math.sqrt(Math.max(0, e / n - (m / n) ** 2)); if (e < fit.e) fit = { e, dz, dx, dy }; } }
+  let pm = 0, pv = 0, pn = 0; for (let y = r0; y < r1; y += 2) for (let x = 12; x < r - 12; x += 3) { const v = P[y * r + x]; pm += v; pv += v * v; pn++; } fit.r = fit.e / Math.max(8, Math.sqrt(Math.max(0, pv / pn - (pm / pn) ** 2))); console.log("nối đáy", JSON.stringify(best), JSON.stringify(fit)); if (fit.r > 0.17) return miss();
+  const t = make(S, S), u = ctx(t); u.drawImage(one, 0, 0); u.translate(fit.dx / rk, fit.dy / rk); put(u, best.z + fit.dz, 1); u.setTransform(1, 0, 0, 1, 0, 0);
+  const low = Math.floor((64 + best.dy + 64 * best.z + (fit.dz * 64)) * s + fit.dy / rk) - 2; if (low < S) { const n = Math.max(2, Math.round(S * 0.002)), v = make(S, n); ctx(v).drawImage(t, 0, -(low - n)); u.drawImage(stretch(v, S, 1), 0, 0, S, 1, 0, low, S, S - low); }
+  if (footBlur(t, !!was)) return miss();
+  // AI hay làm lệch màu phông và da: đo chênh ở dải ngay trên chỗ nối rồi bù cho từng cột
+  const f = Math.round(H * 0.012), n0 = 48, hb = Math.max(4, Math.round(H * 0.035)), y1 = y0 - Y, tone = (c) => { const v = make(S, hb); ctx(v).drawImage(c, 0, y1 - f - hb, S, hb, 0, 0, S, hb); return pixels(stretch(v, n0, 6)); }, U = tone(one), V = tone(t), D = [0, 1, 2].map((q) => { const e = Array.from({ length: n0 }, (_, x) => { const r = []; for (let y = 0; y < 6; y++) r.push(U[4 * (y * n0 + x) + q] - V[4 * (y * n0 + x) + q]); return r.sort((a, b) => a - b)[3]; }); return e.map((_, x) => { const r = []; for (let i = -4; i <= 4; i++) r.push(e[Math.max(0, Math.min(n0 - 1, x + i))]); r.sort((a, b) => a - b); return Math.max(-30, Math.min(30, (r[3] + r[4] + r[5]) / 3)); }); });
+  const top = Math.max(0, y1 - f), im = u.getImageData(0, top, S, S - top); for (let x = 0; x < S; x++) { const p = Math.max(0, Math.min(n0 - 1.001, ((x + 0.5) / S) * n0 - 0.5)), i = p | 0, w = p - i, d = D.map((v) => v[i] * (1 - w) + v[i + 1] * w); for (let y = 0; y < S - top; y++) { const o = 4 * (y * S + x); im.data[o] += d[0]; im.data[o + 1] += d[1]; im.data[o + 2] += d[2]; } } u.putImageData(im, 0, top);
+  const l = u.createLinearGradient(0, y0 - Y - f, 0, y0 - Y); l.addColorStop(0, "rgba(0,0,0,0)"); l.addColorStop(1, "#000"); u.globalCompositeOperation = "destination-in"; u.fillStyle = l; u.fillRect(0, 0, S, S); g.drawImage(t, X, Y); return 2;
+}
 function trimBands(c) {
+  const y = footBlur(c); if (!y) return trimSeams(c);
+  const cut = make(c.width, y); ctx(cut).drawImage(c, 0, 0); const z = trimSeams(cut); z.fullH = c.height; z.cutTop ||= 0; return z;
+}
+function trimSeams(c) {
   const w = 240, h = Math.round((w * c.height) / c.width), d = pixels(stretch(c, w, h)), Y = new Float32Array(w * h); for (let i = 0; i < Y.length; i++) Y[i] = lumOf(d[4 * i], d[4 * i + 1], d[4 * i + 2]);
   const rough = (a, b) => { let s = 0, n = 0; for (let y = Math.max(0, a); y < Math.min(h, b); y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; s += Math.abs(2 * Y[i] - Y[i - 1] - Y[i + 1]); n++; } return n ? s / n : 0; };
   const seam = (y) => { let p = 0, q = 0; for (let x = 0; x < w; x++) { const v = Y[(y + 2) * w + x] - Y[(y - 2) * w + x]; if (v > 2) p++; if (v < -2) q++; } return Math.max(p, q) / w; };
@@ -316,49 +359,32 @@ async function keepWho(j, src, pic, stage) {
 const PADNOTE = "\n\nẢnh mẫu có thể đã thu nhỏ cho bằng cỡ người của ảnh đầu tiên, phông quanh mép được nối thêm. Kết quả là một tấm ảnh chụp liền: phông nét và phủ kín tới sát bốn mép, không có dải mờ, vạch ngang hay khung viền ở trên và dưới.";
 // Khử ánh phông cũ ở mép tóc và kẽ tóc: phông gốc sáng, phông mới tối thì AI hay chừa lại viền sáng.
 // Chỉ hạ những điểm sáng hơn phông mới, nằm sát mép tóc, và ở đúng chỗ ảnh gốc lộ phông cũ
-function fillFrom(im, who, w, h) {
-  // Màu phông ở mọi điểm, kể cả sau lưng người: lan dần từ phần phông trống
-  const d = ctx(im).getImageData(0, 0, w, h).data, far = floatBlur(who, w, h, 0.008), out = new Float32Array(w * h * 3), left = new Float32Array(w * h).fill(1);
-  const v = far.map((x) => (x < 0.02 ? 1 : 0)), ch = [0, 1, 2].map((n) => v.map((x, i) => x * d[i * 4 + n]));
-  for (const r of [0.012, 0.03, 0.08, 0.2, 0.5]) {
-    const V = floatBlur(v, w, h, r), C = ch.map((c) => floatBlur(c, w, h, r));
-    for (let i = 0; i < V.length; i++) if (left[i] > 0 && V[i] > 1e-4) { const t = r === 0.5 ? left[i] : left[i] * Math.min(1, V[i] * 4); for (let n = 0; n < 3; n++) out[i * 3 + n] += (t * C[n][i]) / V[i]; left[i] -= t; }
-  }
-  return out;
-}
-function floatBlur(a, w, h, k) {
-  const r = Math.max(1, Math.round(Math.max(w, h) * k)); let s = Float32Array.from(a), t = new Float32Array(s.length);
-  for (let pass = 0; pass < 2; pass++) for (const [n, m, step, jump] of [[w, h, 1, w], [h, w, w, 1]]) {
-    for (let j = 0; j < m; j++) { const o = j * jump; let sum = 0, c = 0;
-      for (let i = 0; i < Math.min(r, n); i++) { sum += s[o + i * step]; c++; }
-      for (let i = 0; i < n; i++) { if (i + r < n) { sum += s[o + (i + r) * step]; c++; } if (i - r > 0) { sum -= s[o + (i - r - 1) * step]; c--; } t[o + i * step] = sum / c; } }
-    [s, t] = [t, s];
-  }
-  return s;
-}
+const fillFrom = (im, who, w, h) => fillData(ctx(im).getImageData(0, 0, w, h).data, who, w, h);
+// Bản chạy ở luồng nền, kết quả y như trên
+const fillBack = async (im, who, w, h) => { const d = ctx(im).getImageData(0, 0, w, h).data; return (await fx("fill", { d, who, w, h }, [d.buffer])).a; }, blurBack = async (a, w, h, k) => (await fx("mo", { a, w, h, k })).a;
 const sat = (v) => Math.min(1, Math.max(0, v)), lumOf = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 const warm = (r, g, b) => (r - b) / Math.max(24, lumOf(r, g, b));
 async function cleanHair(c, orig) {
   const W = c.width, H = c.height, k = Math.min(1, 1600 / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k), n = w * h;
   const A = stretch(c, w, h), O = stretch(orig, w, h), bin = async (im, kind) => Float32Array.from(alphaOf(await segment(im, kind), w, h), (v) => (v > 127 ? 1 : 0));
   let hair, who, was; try { [hair, who, was] = [await bin(A, "hair"), await bin(A, "person"), await bin(O, "person")]; } catch { return 0; }
-  const B = fillFrom(A, who, w, h), Old = fillFrom(O, was, w, h), od = ctx(O).getImageData(0, 0, w, h).data;
-  const nearHair = floatBlur(hair, w, h, 0.02), nearBg = floatBlur(who.map((v) => 1 - v), w, h, 0.03), other = floatBlur(who.map((v, i) => (v && !hair[i] ? 1 : 0)), w, h, 0.005);
-  const Hc = fillFrom(A, hair.map((v) => 1 - v), w, h), inside = floatBlur(hair, w, h, 0.0025);
+  const B = await fillBack(A, who, w, h), Old = await fillBack(O, was, w, h), od = ctx(O).getImageData(0, 0, w, h).data;
+  const nearHair = await blurBack(hair, w, h, 0.02), nearBg = await blurBack(who.map((v) => 1 - v), w, h, 0.03), other = await blurBack(who.map((v, i) => (v && !hair[i] ? 1 : 0)), w, h, 0.005);
+  const Hc = await fillBack(A, hair.map((v) => 1 - v), w, h), inside = await blurBack(hair, w, h, 0.0025);
   const seen = new Float32Array(n), map = make(w, h), hm = make(w, h), hd = ctx(hm).createImageData(w, h), wm = make(w, h), bd = ctx(map).createImageData(w, h), wd = ctx(wm).createImageData(w, h);
   // Chỗ ảnh gốc lộ phông cũ. Sát mép người thì chỉ cần sáng gần bằng phông cũ, còn trong khối tóc phải đúng màu phông cũ:
   // lọn tóc nâu bắt sáng trước phông gỗ, phông vàng cũng sáng nhưng là tóc thật, không được thay
-  const rim = floatBlur(was.map((v) => 1 - v), w, h, 0.004), Ho = fillFrom(O, hair.map((v, i) => (v && was[i] ? 0 : 1)), w, h);
+  const rim = await blurBack(was.map((v) => 1 - v), w, h, 0.004), Ho = await fillBack(O, hair.map((v, i) => (v && was[i] ? 0 : 1)), w, h);
   for (let i = 0; i < n; i++) {
     const p = i * 4, q = i * 3, far = (x, y) => Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]), o = [od[p], od[p + 1], od[p + 2]], b = [Old[q], Old[q + 1], Old[q + 2]];
     const bright = sat((lumOf(...o) / Math.max(1, lumOf(...b)) - 0.3) / 0.2), like = 1 - sat((far(o, b) / Math.max(30, far([Ho[q], Ho[q + 1], Ho[q + 2]], b)) - 0.25) / 0.2);
     seen[i] = bright * Math.max(like, sat((rim[i] - 0.12) / 0.2));
   }
-  const lit = floatBlur(seen, w, h, 0.0015); let top = h, end = 0;
+  const lit = await blurBack(seen, w, h, 0.0015); let top = h, end = 0;
   for (let i = 0; i < n; i++) {
     const j = i * 3, gap = lumOf(Old[j], Old[j + 1], Old[j + 2]) - lumOf(B[j], B[j + 1], B[j + 2]);
     const v = sat(nearHair[i] * 5) * sat(nearBg[i] * 8 - 0.4) * (1 - sat(other[i] * 2.5)) * sat(lit[i] * 2.5) * sat((gap - 12) / 30);
-    bd.data.set([B[j], B[j + 1], B[j + 2], 255], i * 4); wd.data.set([v * 255, sat(0.5 + warm(Old[j], Old[j + 1], Old[j + 2])) * 255, inside[i] * 255, 255], i * 4); hd.data.set([Hc[j], Hc[j + 1], Hc[j + 2], 255], i * 4);
+    const p = i * 4, x = bd.data, y = wd.data, z = hd.data; x[p] = B[j]; x[p + 1] = B[j + 1]; x[p + 2] = B[j + 2]; z[p] = Hc[j]; z[p + 1] = Hc[j + 1]; z[p + 2] = Hc[j + 2]; y[p] = v * 255; y[p + 1] = sat(0.5 + warm(Old[j], Old[j + 1], Old[j + 2])) * 255; y[p + 2] = inside[i] * 255; x[p + 3] = y[p + 3] = z[p + 3] = 255;
     if (v > 0.02) { const y = (i / w) | 0; if (y < top) top = y; end = y; }
   }
   if (top >= end) return 0;

@@ -488,7 +488,8 @@ function skin({ data, W, H, small, w, h, skin: sm, feat, bag, eye, teeth, faces,
   }
   return { data };
 }
-const ops = { skin, blemish, grade, flow, merge, parts, styleStats, styleApply, relight };
+if (typeof importScripts === "function") importScripts("lam-mo.js");
+const ops = { fill: ({ d, who, w, h }) => ({ a: fillData(d, who, w, h) }), mo: ({ a, w, h, k }) => ({ a: floatBlur(a, w, h, k) }), skin, blemish, grade, flow, merge, parts, styleStats, styleApply, relight };
 if (typeof self !== "undefined" && typeof document === "undefined" && self.postMessage)
   self.onmessage = (e) => {
     const { id, op, arg } = e.data;

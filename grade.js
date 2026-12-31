@@ -37,18 +37,25 @@ async function gradeCanvas(c, p) {
 }
 let gradeTab = "global", gradeBand = -1, gradeRun = false, gradeAgain = false, gradeOpen = false;
 // Xem trước: làm trên bản đang hiển thị, gộp các lần kéo thanh trượt
-async function previewGrade() {
+let gradeAt = 0, gradeFine = 0;
+async function previewGrade(fine = false) {
   const p = current();
   if (!p || !gradeOn(p)) return;
+  clearTimeout(gradeFine);
+  let quick = !fine && performance.now() - gradeAt < 400;
+  gradeAt = performance.now();
   if (gradeRun) { gradeAgain = true; return; }
   gradeRun = true;
   try {
     do {
       gradeAgain = false;
-      const rev = revision, c = make(out.width, out.height);
+      const p = current(); if (!p || !gradeOn(p)) break;
+      const rev = revision, k = quick ? Math.min(1, 1100 / Math.max(out.width, out.height)) : 1, c = make(out.width * k, out.height * k);
       adjust(c, base, p.tune);
       await gradeCanvas(c, p);
-      if (rev === revision && p === current() && gradeOn(p)) { ctx(out).clearRect(0, 0, out.width, out.height); ctx(out).drawImage(c, 0, 0); }
+      if (rev === revision && p === current() && gradeOn(p)) { const g = ctx(out); g.imageSmoothingQuality = "high"; g.clearRect(0, 0, out.width, out.height); g.drawImage(c, 0, 0, out.width, out.height); }
+      if (k < 1 && !gradeAgain) { clearTimeout(gradeFine); gradeFine = setTimeout(() => previewGrade(true), 180); }
+      quick = true;
     } while (gradeAgain);
   } finally { gradeRun = false; }
 }

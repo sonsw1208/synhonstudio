@@ -1,24 +1,27 @@
 "use strict";
 // Synhon 4 · Giữ chi tiết thật từ ảnh gốc: khuôn mặt, bàn tay, tóc, hoa, ren, trang sức
-let fxWorker, fxSeq = 0;
-const fxWait = new Map();
+let fxSeq = 0;
+const fxLanes = {};
+// Ảnh lớn và ảnh xem trước đi hai luồng riêng, kéo thanh trượt không phải chờ ảnh đang chạy
 function fx(op, arg, transfer = []) {
-  if (!fxWorker) {
-    fxWorker = new Worker("fx-worker.js");
-    fxWorker.onmessage = (e) => {
-      const w = fxWait.get(e.data.id);
-      fxWait.delete(e.data.id);
+  const lane = (op === "grade" || op === "skin") && arg.data?.length < 2e7 ? "xem" : "lam";
+  let L = fxLanes[lane];
+  if (!L) {
+    L = fxLanes[lane] = { w: new Worker("fx-worker.js"), wait: new Map() };
+    L.w.onmessage = (e) => {
+      const w = L.wait.get(e.data.id);
+      L.wait.delete(e.data.id);
       e.data.error ? w[1](Error(e.data.error)) : w[0](e.data.r);
     };
-    fxWorker.onerror = () => {
-      for (const w of fxWait.values()) w[1](Error("Không đủ bộ nhớ để xử lý ảnh"));
-      fxWait.clear();
-      fxWorker = null;
+    L.w.onerror = () => {
+      for (const w of L.wait.values()) w[1](Error("Không đủ bộ nhớ để xử lý ảnh"));
+      L.wait.clear();
+      if (fxLanes[lane] === L) delete fxLanes[lane];
     };
   }
   return new Promise((ok, no) => {
-    fxWait.set(++fxSeq, [ok, no]);
-    fxWorker.postMessage({ id: fxSeq, op, arg }, transfer);
+    L.wait.set(++fxSeq, [ok, no]);
+    L.w.postMessage({ id: fxSeq, op, arg }, transfer);
   });
 }
 const pixels = (c, x = 0, y = 0, w = c.width, h = c.height) => ctx(c).getImageData(x, y, w, h).data;
@@ -99,23 +102,28 @@ async function meshAll(im) {
     f.yaw = (R - L) / (R + L);
     if (!found.some((q) => Math.hypot(q.x - f.x, q.y - f.y) < 0.5 * Math.max(q.w, f.w))) found.push(f);
   };
-  const refine = (cx, cy, s) => {
+  const refine = async (cx, cy, s) => {
     const e = s * 2.1, t = make(512, 512);
     ctx(t).drawImage(c, cx - e / 2, cy - e / 2, e, e, 0, 0, 512, 512);
-    const r = meshNet?.detect(t).faceLandmarks[0];
+    const r = (await soi("mesh", t))[0];
     return r?.map((p) => [cx - e / 2 + p.x * e, cy - e / 2 + p.y * e]);
   };
   const whole = await keypoints(c, false);
   for (const l of whole) {
     const p = l.map((v) => [v.x * W, v.y * H]), xs = p.map((v) => v[0]), ys = p.map((v) => v[1]);
     const s = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-    put(refine((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, s) || p);
+    put((await refine((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, s)) || p);
   }
   if (found.length < 2)
     for (const [x, y, w, h] of await faces(c)) {
-      const p = refine((x + w / 2) * W, (y + h / 2) * H, Math.max(w * W, h * H) * 1.15);
+      const p = await refine((x + w / 2) * W, (y + h / 2) * H, Math.max(w * W, h * H) * 1.15);
       if (p) put(p);
     }
+  // Mặt dò thêm phải nằm trên vùng da mặt: bàn tay, vân váy hay bị nhầm thành mặt
+  if (found.length > 1) try {
+    const w = 320, h = Math.round((320 * H) / W), z = alphaOf(await segment(c, "face"), w, h), on = found.map((f) => { let n = 0; for (let i = 0; i < 49; i++) { const x = Math.floor(((f.x + ((i % 7) / 6 - 0.5) * f.w * 0.5) * w) / W), y = Math.floor(((f.y + (((i / 7) | 0) / 6 - 0.5) * f.h * 0.5) * h) / H); if (z[y * w + x] > 90) n++; } return n / 49; });
+    if (on.some((v) => v > 0.5)) for (let i = found.length - 1; i >= 0; i--) if (on[i] < 0.2) found.splice(i, 1);
+  } catch {}
   return found.sort((a, b) => a.x - b.x);
 }
 function faceChip(c, f) {
@@ -183,8 +191,8 @@ async function restoreFaces(res, origIm, o = {}) {
 }
 // ---- Bàn tay ----
 async function restoreHands(res, origIm, o = {}) {
-  const orig = asCanvas(origIm), px = (l, c) => l.map((p) => p && [p.x * c.width, p.y * c.height]);
-  const A = (await keypoints(orig, true)).map((l) => px(l, orig)), B = (await keypoints(res, true)).map((l) => px(l, res));
+  const orig = asCanvas(origIm);
+  const A = await handsOf(orig), B = await handsDrawn(res, orig, A);
   let skin = null; try { skin = await segment(orig, "skin"); } catch {}
   const used = new Set(), sx = res.width / orig.width, sy = res.height / orig.height; let done = 0, miss = 0;
   for (const a of A) {

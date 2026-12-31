@@ -59,7 +59,8 @@ Chọn hiệu ứng thêm thì ảnh được AI vẽ lại, mục giữ nét t�
 Ưng một ảnh thì bấm "Lấy màu ảnh này áp cả bộ" để làm các ảnh còn lại miễn phí.
 
 LÀM CẢ BỘ GIỐNG HỆT MỘT ẢNH
-Ưng một ảnh thì mở ảnh đó, giữ Ctrl bấm chọn các ảnh khác, bấm "Làm ... ảnh giống hệt ảnh này" (cũng có trong Cả bộ).
+Ưng một ảnh thì mở ảnh đó, giữ Ctrl bấm chọn các ảnh khác, bấm "Làm ... ảnh giống hệt ảnh này" ở đầu bảng bên phải (cũng có trong Cả bộ).
+Phông các ảnh trong bộ còn lệch nhau thì mở một ảnh trong bộ, bấm "Dùng chung một phông cho cả bộ". Bộ đã có phông trống thì không tốn lượt vẽ.
 Đồ, phụ kiện, phông, ánh sáng theo ảnh đang xem. Người, tóc, dáng theo từng ảnh gốc. Mỗi ảnh tốn hai lượt vẽ (mặc đồ, đeo phụ kiện cho khớp đầu thật), thêm một lượt cho mỗi bàn tay không chạm mặt (làm liền vết ghép, đeo đồng hồ đúng một tay như ảnh mẫu), thêm lượt nếu AI giữ phông cũ, sai khung, sai tỉ lệ cơ thể hoặc quên phụ kiện (app tự kiểm và sửa).
 App đo vai, tay và thân theo khớp xương, không tính quần áo, lệch quá 4% thì tự nắn. Hông bị váy che nên không chấm.
 Bàn tay lấy từ ảnh chụp thật. Ảnh AI nào hỏng ngón tay, kể cả ảnh mẫu, thì mở ảnh đó rồi bấm "Thay bàn tay thật của ảnh gốc": chạy trên máy, không tốn lượt vẽ, tạo thành một lớp mới.

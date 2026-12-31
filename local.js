@@ -2,8 +2,7 @@
 let engineRunning = false,
   deviceChoice = "auto",
   lastDevice = "",
-  handsNet,
-  meshNet,
+
   localOpen = false;
 const localBtn = $("localTab");
 function engineTools() {
@@ -209,15 +208,9 @@ function samSelect(v31 = false) {
   });
 }
 async function keypoints(im, hand) {
-  const mp = await moduleVision();
-  let s = limit(im, 1280);
+  let s = asCanvas(limit(im, 1280));
   if (hand) {
-    handsNet ??= await mp.HandLandmarker.createFromOptions(wasmPaths, {
-      baseOptions: { modelAssetPath: "models/hand.task" },
-      numHands: 6,
-      minHandDetectionConfidence: 0.35,
-    });
-    let all = handsNet.detect(s).landmarks;
+    let all = await soi("hand", s);
     if (Math.max(s.width, s.height) > 650) {
       let edge = Math.floor(Math.min(s.width, s.height) * 0.55),
         sub = make(edge, edge);
@@ -226,7 +219,7 @@ async function keypoints(im, hand) {
           let x = Math.round(((s.width - edge) * i) / 2),
             y = Math.round(((s.height - edge) * j) / 3);
           ctx(sub).drawImage(s, -x, -y);
-          for (let pts of handsNet.detect(sub).landmarks) {
+          for (let pts of await soi("hand", sub)) {
             let mapped = pts.map((a) => ({
               x: (a.x * edge + x) / s.width,
               y: (a.y * edge + y) / s.height,
@@ -246,12 +239,7 @@ async function keypoints(im, hand) {
     }
     return all;
   }
-  meshNet ??= await mp.FaceLandmarker.createFromOptions(wasmPaths, {
-    baseOptions: { modelAssetPath: "models/mesh.task" },
-    numFaces: 8,
-    minFaceDetectionConfidence: 0.4,
-  });
-  let landmarks = meshNet.detect(s).faceLandmarks;
+  let landmarks = await soi("mesh", s);
   if (landmarks.length) return landmarks;
   let boxes = await faces(s);
   for (let [x, y, w, h] of boxes) {
@@ -260,7 +248,7 @@ async function keypoints(im, hand) {
       top = (y + h / 2) * s.height - edge / 2;
     let tile = make(384, 384);
     ctx(tile).drawImage(s, left, top, edge, edge, 0, 0, 384, 384);
-    let pts = meshNet.detect(tile).faceLandmarks[0];
+    let pts = (await soi("mesh", tile))[0];
     if (pts)
       landmarks.push(
         pts.map((p) => ({

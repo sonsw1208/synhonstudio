@@ -1,18 +1,15 @@
 "use strict";
-const moduleVision = () => import("./vision_bundle.mjs");
-const wasmPaths = {
-  wasmLoaderPath: new URL("vision_wasm_internal.js", location.href).href,
-  wasmBinaryPath: new URL("vision_wasm_internal.wasm", location.href).href,
-};
-let detector, segmenter;
+// Gửi ảnh cho luồng nền nhận diện. op: face, hand, mesh, pose, seg
+// Mỗi bộ một luồng riêng: trình duyệt chỉ cho mỗi luồng nền giữ 4 vùng đồ họa, dồn 5 bộ vào một luồng thì bộ lâu chưa dùng bị ngắt và trả vị trí sai
+const soiLanes = {};
+async function soi(op, c) {
+  const pic = await createImageBitmap(c), L = (soiLanes[op] ??= { w: new Worker("soi-worker.js"), wait: new Map(), seq: 0 });
+  L.w.onmessage ??= ({ data: d }) => { const q = L.wait.get(d.id); L.wait.delete(d.id); d.error ? q?.[1](Error(d.error)) : q?.[0](d.r); };
+  L.w.onerror ??= () => { for (const q of L.wait.values()) q[1](Error("Bộ nhận diện trên máy bị dừng")); L.wait.clear(); L.w.terminate(); if (soiLanes[op] === L) delete soiLanes[op]; };
+  return new Promise((ok, no) => { L.wait.set(++L.seq, [ok, no]); L.w.postMessage({ id: L.seq, op, pic }, [pic]); });
+}
 async function faces(im) {
   try {
-    const { FaceDetector } = await moduleVision();
-    detector ??= await FaceDetector.createFromOptions(wasmPaths, {
-      baseOptions: { modelAssetPath: "detect.tflite" },
-      minDetectionConfidence: 0.38,
-      runningMode: "IMAGE",
-    });
     let image = limit(im, 2000),
       w = image.width,
       h = image.height,
@@ -22,8 +19,8 @@ async function faces(im) {
       let m = await segment(image, "person");
       matte = ctx(m).getImageData(0, 0, w, h).data;
     } catch {}
-    function scan(input, x, y, mirror = false) {
-      for (let item of detector.detect(input).detections) {
+    async function scan(input, x, y, mirror = false) {
+      for (let item of await soi("face", input)) {
         let box = item.boundingBox,
           X =
             (x +
@@ -63,7 +60,7 @@ async function faces(im) {
         list.push([X, Y, U, V, a]);
       }
     }
-    scan(image, 0, 0);
+    await scan(asCanvas(image), 0, 0);
     if (!list.length || list.every((f) => f[2] < 0.15))
       for (let e of [530, 210, 145]) {
         let edge = Math.min(e, w, h),
@@ -76,14 +73,14 @@ async function faces(im) {
             let x = Math.round((i * (w - edge)) / (nx || 1)),
               y = Math.round((j * (h - edge)) / (ny || 1));
             ctx(tile).drawImage(image, -x, -y);
-            scan(tile, x, y);
+            await scan(tile, x, y);
             let g = ctx(tile);
             g.save();
             g.translate(edge, 0);
             g.scale(-1, 1);
             g.drawImage(image, -x, -y);
             g.restore();
-            scan(tile, x, y, true);
+            await scan(tile, x, y, true);
           }
           await new Promise((r) => setTimeout(r, 0));
         }
@@ -95,21 +92,9 @@ async function faces(im) {
   return detectAt(im);
 }
 async function segment(c, kind) {
-  const { ImageSegmenter } = await moduleVision();
-  segmenter ??= await ImageSegmenter.createFromOptions(wasmPaths, {
-    baseOptions: { modelAssetPath: "segment.tflite" },
-    runningMode: "IMAGE",
-    outputCategoryMask: true,
-    outputConfidenceMasks: false,
-  });
-  let s = segmenter.segment(limit(c, 1200));
-  try {
-    let m = s.categoryMask,
-      arr = m.getAsUint8Array(),
-      tile = make(m.width, m.height),
-      g = ctx(tile),
-      d = g.createImageData(tile.width, tile.height),
-      n = 0;
+  const m = await soi("seg", limit(c, 1200)), arr = m.a, tile = make(m.w, m.h), g = ctx(tile), d = g.createImageData(m.w, m.h), px = new Uint32Array(d.data.buffer);
+  let n = 0;
+  {
     let ids = {
       skin: [2, 3],
       hair: [1],
@@ -118,16 +103,11 @@ async function segment(c, kind) {
       person: [1, 2, 3, 4, 5],
       face: [3],
     }[kind];
-    for (let i = 0; i < arr.length; i++)
-      if (ids.includes(arr[i])) {
-        d.data.set([255, 57, 86, 255], i * 4);
-        n++;
-      }
+    const on = new Uint8Array(256); for (const v of ids) on[v] = 1;
+    for (let i = 0; i < arr.length; i++) if (on[arr[i]]) { px[i] = 0xff5639ff; n++; }
     if (!n) throw Error("Không tách được vùng này. Hãy thử dùng cọ.");
     g.putImageData(d, 0, 0);
     return scalePic(tile, c.width, c.height);
-  } finally {
-    s.close();
   }
 }
 function chooseMask(kind) {

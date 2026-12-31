@@ -55,8 +55,13 @@ function loopRows() {
 const panelLoop = window.panel;
 window.panel = function () {
   panelLoop(); if (loopView() && $("promptText")) { const d = document.createElement("div"); d.className = "loopBox stay"; tools.querySelector(":scope > .five")?.before(d); loopRows(); } else if (loopOn && !loopView()) loopOn = false;
-  loopDraw();
+  exactUp(); loopDraw();
 };
+// Nút đồng bộ cả bộ theo ảnh đang xem luôn nằm đầu bảng, chọn thêm ảnh thì đổi số ngay
+function exactUp() {
+  const b = tools.querySelector(".exactTop"); if (!b) return; b.textContent = exactName(); const k = tools.querySelector(":scope > .loopBox"), q = tools.querySelector(":scope > .qa"); if (k) k.before(b); else if (q) q.after(b); else tools.prepend(b);
+}
+const listLoop = window.renderList; window.renderList = function (...a) { const r = listLoop(...a); const b = tools.querySelector(".exactTop"); if (b) b.textContent = exactName(); return r; };
 const sizeLoop = window.size; window.size = function (...a) { const r = sizeLoop(...a); if (loopOpen) loopDraw(); return r; };
 // ---- Gửi AI ----
 const ALLIN = "Làm đúng yêu cầu ghi cho từng vùng được khoanh.";

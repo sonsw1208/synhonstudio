@@ -189,6 +189,7 @@ async function flatten(p) {
   return c;
 }
 function renderList() {
+  dropViews();
   anchor = Math.min(anchor, Math.max(0, photos.length - 1));
   strip.replaceChildren();
   layers.replaceChildren();
@@ -218,8 +219,7 @@ function renderList() {
         i === index,
       ),
       im = new Image();
-    im.src = topLayer(p).src;
-    im.loading = "lazy";
+    thumbOn(im, topLayer(p).src);
     b.classList.toggle("chosen", selection.has(p));
     b.title = p.name + (p.layers.length > 1 ? " • " + (p.layers.length - 1) + " lớp kết quả" : " • Chưa chỉnh") + " • Ctrl hoặc Shift để chọn nhiều";
     b.append(im);

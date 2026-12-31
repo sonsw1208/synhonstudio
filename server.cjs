@@ -7,7 +7,7 @@ const http = require("node:http"),
 const prefix = "/" + crypto.randomUUID() + "/",
   dir = path.join(__dirname, "Du an"),
   assets = new Set([
-    "synhon.css", "nam.js", "apivn.js", "khoanh.js", "icons.js", "google.js", "may.js", "mau.js", "them.js", "chandung.js", "khung.js", "phim.js", "synhon.js", "fx-worker.js", "keep.js", "grade.js", "script4.js", "queue.js", "panel4.js", "extras.js", "plus4.js", "set4.js",
+    "synhon.css", "nam.js", "apivn.js", "khoanh.js", "icons.js", "google.js", "may.js", "mau.js", "them.js", "chandung.js", "khung.js", "phim.js", "synhon.js", "fx-worker.js", "soi-worker.js", "lam-mo.js", "keep.js", "grade.js", "script4.js", "queue.js", "panel4.js", "extras.js", "plus4.js", "set4.js",
     "styles.css",
     "styles.js",
     "local.js",

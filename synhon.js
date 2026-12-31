@@ -31,7 +31,7 @@ function paintDock() {
 function setPanel() {
   leavePair(); mask.hidden = true; tools.replaceChildren(); $("gradeBox") && ($("gradeBox").hidden = true); paintDock();
   const t = document.createElement("div"); t.className = "tiles tall"; const n = selection.size || photos.length;
-  for (const [icon, name, fn] of [["eye", "Lọc ảnh", cullBox], ["copy", "Làm giống hệt ảnh đang xem", copyExact], ["palette", "Gu và đồng bộ màu", guBox], ["copy-check", selection.size ? "Bỏ chọn " + n + " ảnh" : "Chọn cả bộ", () => { selectSet(); setPanel(); }], ["list-checks", "Chọn ảnh chưa làm", () => { selection.clear(); photos.forEach((p) => p.layers.length === 1 && selection.add(p)); renderList(); setPanel(); }], ["image-plus", "Tạo ảnh mới", generateBox], ["sparkles", "Phong cách", () => openLooks()], ["image-upscale", "Phóng nét cả bộ", () => openPage("phong")]]) { const b = btn("", fn); b.innerHTML = ic(icon) + "<span>" + name + "</span>"; t.append(b); }
+  for (const [icon, name, fn] of [["eye", "Lọc ảnh", cullBox], ["copy", "Làm giống hệt ảnh đang xem", copyExact], ["layers", "Dùng chung một phông", sameBack], ["palette", "Gu và đồng bộ màu", guBox], ["copy-check", selection.size ? "Bỏ chọn " + n + " ảnh" : "Chọn cả bộ", () => { selectSet(); setPanel(); }], ["list-checks", "Chọn ảnh chưa làm", () => { selection.clear(); photos.forEach((p) => p.layers.length === 1 && selection.add(p)); renderList(); setPanel(); }], ["image-plus", "Tạo ảnh mới", generateBox], ["sparkles", "Phong cách", () => openLooks()], ["image-upscale", "Phóng nét cả bộ", () => openPage("phong")]]) { const b = btn("", fn); b.innerHTML = ic(icon) + "<span>" + name + "</span>"; t.append(b); }
   tools.append(t);
 }
 // ---- Gọn bảng công cụ: phần chính ở ngoài, phần còn lại vào Tuỳ chỉnh ----

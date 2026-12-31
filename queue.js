@@ -75,8 +75,10 @@ function drawQueue() {
 }
 // Thêm lớp mà không phá vùng người dùng đang tô
 async function addLayer(p, title, c, m) {
+  // Nén PNG ở luồng nền rồi mới xem trạng thái hiện tại
+  const src = await read(await toBlob(c, "image/png"));
   const seen = p === current(), hold = seen && (marked || painting || busy), pos = p.pos, tune = p.tune, gr = p.grade;
-  result(p, title, c);
+  layer(p, title, src);
   const l = topLayer(p);
   if (m) l.mask = limit(m, 2048).toDataURL("image/png");
   if (hold) { p.pos = pos; p.tune = tune; p.grade = gr; renderList(); msg("Đã có lớp mới: " + title + ". Bấm tên lớp để xem."); }
@@ -468,6 +470,7 @@ async function editJob(j, stage, p, o) {
   if (j.signal.aborted) throw Error("Đã dừng");
   const qa = await inspect(p, src, c, o, j, stage);
   if (qa.bad && qaRetry && !j.retried) { j.retried = true; over.width = c.width = 1; msg(p.name + ": " + qa.list[0] + ". Đang chạy lại một lần."); return editJob(j, stage, p, { ...o, fix: qa.list.join("; ") }); }
+  if (j.handWarn) { qa.list.push(j.handWarn); j.handWarn = undefined; }
   if (j.who) { qa.list.push("AI vẽ sai người hai lần, app đã giữ người thật của ảnh gốc và chỉ lấy phông mới. Trang phục chưa đổi"); j.who = false; }
   if (j.ring) { qa.list.push("AI vẽ gần hơn ảnh gốc, app đã giữ đúng khung và lấy phần viền từ ảnh gốc. Xem lại chỗ nối quanh mép"); j.ring = false; }
   p.qa = qa.list.length ? qa : undefined; j.warn = qa.bad;
